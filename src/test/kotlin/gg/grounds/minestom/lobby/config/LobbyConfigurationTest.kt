@@ -11,6 +11,59 @@ import org.junit.jupiter.api.Test
 
 class LobbyConfigurationTest {
     @Test
+    fun `valid pilot-only aggregate selection retains settings without reading capability`(
+        @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path
+    ) {
+        val run = java.util.UUID.fromString("5f679485-b53b-4aa5-b8d3-7fcc7340c6d1")
+        val player = java.util.UUID.fromString("9a1a0ccd-9632-4c4d-af5a-94d77a93640b")
+        val generator = "d".repeat(64)
+        val capability = root.resolve("missing-pilot-capability")
+        val selected =
+            LobbyConfiguration.capture(
+                    mapOf(
+                        "GROUNDS_LOD_PILOT_ENABLED" to "true",
+                        "GROUNDS_LOD_PILOT_RUN_ID" to run.toString(),
+                        "GROUNDS_LOD_PILOT_PLAYERS" to player.toString(),
+                        "GROUNDS_LOD_PILOT_GENERATOR_SHA256" to generator,
+                        "GROUNDS_LOD_PILOT_CAPABILITY_FILE" to capability.toString(),
+                        "MAPS_ENVIRONMENT" to "stage",
+                    ),
+                    null,
+                )
+                .lodSettings()
+        val pilot = requireNotNull(selected.pilot)
+        assertNull(selected.serving)
+        assertEquals(run, pilot.run)
+        assertEquals(setOf(player), pilot.players)
+        assertEquals(generator, pilot.generatorSha256)
+        assertFalse(java.nio.file.Files.exists(capability))
+    }
+
+    @Test
+    fun `valid serving-only aggregate selection retains settings without reading capability`(
+        @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path
+    ) {
+        val generator = "d".repeat(64)
+        val capability = root.resolve("missing-serving-capability")
+        val selected =
+            LobbyConfiguration.capture(
+                    mapOf(
+                        "GROUNDS_LOD_SERVING_ENABLED" to "true",
+                        "GROUNDS_LOD_SERVING_GENERATOR_SHA256" to generator,
+                        "GROUNDS_LOD_SERVING_CAPABILITY_FILE" to capability.toString(),
+                        "MAPS_ENVIRONMENT" to "stage",
+                    ),
+                    null,
+                )
+                .lodSettings()
+        assertNull(selected.pilot)
+        val serving = requireNotNull(selected.serving)
+        assertEquals(generator, serving.generatorSha256)
+        assertEquals(java.net.URI("https://api.grounds.gg"), serving.origin)
+        assertFalse(java.nio.file.Files.exists(capability))
+    }
+
+    @Test
     fun `defaults and blank local and property selections retain original meaning`() {
         val defaults = LobbyConfiguration.capture(emptyMap(), null)
         assertEquals("lobby", defaults.world.localPath)

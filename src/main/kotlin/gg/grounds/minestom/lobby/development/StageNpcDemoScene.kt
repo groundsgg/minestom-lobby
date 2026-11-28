@@ -13,14 +13,15 @@ import net.kyori.adventure.text.format.NamedTextColor
 
 /** Authored demo data, exported into a map sidecar; never synthesized at server startup. */
 internal fun stageNpcDemoScene(input: SceneDocument, assets: AssetCatalog): SceneDocument =
-    stageNpcDemoScene(input, assets, GroundsNpcModelSource.load(assets))
+    stageNpcDemoScene(input, assets) { GroundsNpcModelSource.load(assets) }
 
 internal fun stageNpcDemoScene(
     input: SceneDocument,
     assets: AssetCatalog,
-    models: Map<AssetKey, gg.grounds.npc.core.model.NpcModel>,
+    modelSource: () -> Map<AssetKey, gg.grounds.npc.core.model.NpcModel>,
 ): SceneDocument {
     val queued = migrateGroundsQueueNpcScene(input, assets)
+    val models = modelSource()
     val group = LocalId("npc-demo")
     data class Station(val id: String, val model: String, val title: String, val hint: String)
     val stations =
@@ -474,7 +475,7 @@ fun main(arguments: Array<String>) {
                 property ?: environment["GROUNDS_NPC_CONTENT"]
             )
         )
-    val scene = stageNpcDemoScene(original, assets, content.load(assets))
+    val scene = stageNpcDemoScene(original, assets) { content.load(assets) }
     val encoded = SceneJson.encode(scene)
     require(encoded is SceneEncodeResult.Success) { "Demo encoding failed" }
     Files.write(output, encoded.bytes, CREATE_NEW)
