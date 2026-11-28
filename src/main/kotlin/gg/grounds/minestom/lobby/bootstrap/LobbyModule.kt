@@ -1,6 +1,12 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.GameServerRetirement
+import gg.grounds.minestom.lobby.development.NpcDemoPack
+import gg.grounds.minestom.lobby.development.StageNpcDemoAccess
+import gg.grounds.minestom.lobby.development.StageNpcDemoCommand
+import gg.grounds.minestom.lobby.development.requireStageNpcDemoMap
+import gg.grounds.minestom.lobby.development.stageDialoguePreviewEnabled
+import gg.grounds.minestom.lobby.development.stageNpcDemoEnabled
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueCatalogue
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueInputs
@@ -16,7 +22,6 @@ import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.*
 import gg.grounds.minestom.lobby.scene.LobbySceneHost
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
-import gg.grounds.minestom.lobby.scene.stageDialoguePreviewEnabled
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
@@ -61,7 +66,7 @@ internal class LobbyModule(
     private var pinWatcher: LobbyPinWatcher? = null
     private var demoAccess: StageNpcDemoAccess? = null
     private var demoCommand: StageNpcDemoCommand? = null
-    private var nativeSolidPocs = emptyList<gg.grounds.minestom.lobby.scene.NativeSolidPoc>()
+    private var nativeSolidPocs = emptyList<gg.grounds.minestom.lobby.development.NativeSolidPoc>()
 
     override val id: String = "grounds.lobby"
 
@@ -107,7 +112,7 @@ internal class LobbyModule(
                         if (nativeSolidEnabled)
                             prepared.copy(
                                 scene =
-                                    gg.grounds.minestom.lobby.scene.nativeSolidDemoScene(
+                                    gg.grounds.minestom.lobby.development.nativeSolidDemoScene(
                                         prepared.scene
                                     )
                             )
@@ -236,12 +241,12 @@ internal class LobbyModule(
         if (nativeSolidEnabled) {
             val stations =
                 prepared!!.scene.elements.filterIsInstance<gg.grounds.scene.format.Npc>().filter {
-                    it.id.value in gg.grounds.minestom.lobby.scene.NATIVE_SOLID_DEMO_IDS
+                    it.id.value in gg.grounds.minestom.lobby.development.NATIVE_SOLID_DEMO_IDS
                 }
             require(stations.size == 3) { "Native SOLID demo stations missing" }
             nativeSolidPocs =
                 stations.map {
-                    gg.grounds.minestom.lobby.scene.NativeSolidPoc(instanceContainer, it)
+                    gg.grounds.minestom.lobby.development.NativeSolidPoc(instanceContainer, it)
                 }
         }
         sceneHost = host
@@ -282,9 +287,7 @@ internal class LobbyModule(
 
         val node = ctx.eventNode("grounds-lobby")
         preparedDialogue?.let { dialogue ->
-            gg.grounds.minestom.lobby.scene
-                .DialoguePackReadiness(dialogue::confirmPack)
-                .register(node)
+            DialoguePackReadiness(dialogue::confirmPack).register(node)
         }
         lodPilot =
             if (lodEnvironment["GROUNDS_LOD_SERVING_ENABLED"] == "true")

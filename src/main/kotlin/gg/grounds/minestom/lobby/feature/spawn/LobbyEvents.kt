@@ -1,7 +1,7 @@
 package gg.grounds.minestom.lobby.feature.spawn
 
-import gg.grounds.minestom.lobby.LobbyMessage
-import gg.grounds.minestom.lobby.LobbyMessages
+import gg.grounds.minestom.lobby.integration.LobbyMessage
+import gg.grounds.minestom.lobby.integration.LobbyMessages
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import net.minestom.server.coordinate.Pos

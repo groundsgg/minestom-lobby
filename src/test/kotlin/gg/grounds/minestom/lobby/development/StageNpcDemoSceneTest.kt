@@ -1,5 +1,7 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
+import gg.grounds.minestom.lobby.scene.LobbySceneLoader
+import gg.grounds.minestom.lobby.scene.lobbySceneFixture
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog

@@ -1,7 +1,7 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
+import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.scene.RendererFixture
-import gg.grounds.minestom.lobby.scene.StageLobbyDialogue
 import gg.grounds.scene.format.*
 import gg.grounds.scene.minestom.*
 import net.minestom.server.MinecraftServer

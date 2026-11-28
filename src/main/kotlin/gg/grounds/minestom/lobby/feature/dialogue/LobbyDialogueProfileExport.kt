@@ -1,11 +1,11 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.GroundsPluginLobbyProvider
-import gg.grounds.minestom.lobby.NpcAddonBinding
+import gg.grounds.minestom.lobby.bootstrap.selectedRuntimeProviderIds
+import gg.grounds.minestom.lobby.integration.NpcAddonBinding
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
 import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
-import gg.grounds.minestom.lobby.selectedRuntimeProviderIds
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.modules.ServiceRegistry

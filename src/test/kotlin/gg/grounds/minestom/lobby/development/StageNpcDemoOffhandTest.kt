@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.minestom.lobby.scene.RendererFixture
 import gg.grounds.scene.format.*

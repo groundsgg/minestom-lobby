@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.integration
 
 import gg.grounds.i18n.LocaleResolver
 import gg.grounds.i18n.MessageKey

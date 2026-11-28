@@ -2,9 +2,9 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.LobbyQueueService
+import gg.grounds.minestom.lobby.development.withStageDialoguePreview
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.runtimeRequest
-import gg.grounds.minestom.lobby.scene.withStageDialoguePreview
 import gg.grounds.modules.ServiceRegistry
 import gg.grounds.modules.get
 import gg.grounds.scene.minestom.SceneRuntimeRequest

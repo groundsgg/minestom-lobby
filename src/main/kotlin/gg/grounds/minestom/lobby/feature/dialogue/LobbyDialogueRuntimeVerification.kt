@@ -4,7 +4,7 @@ import com.google.gson.*
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import gg.grounds.lobby.GroundsPluginLobbyProvider
-import gg.grounds.minestom.lobby.NpcAddonBinding
+import gg.grounds.minestom.lobby.integration.NpcAddonBinding
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import java.io.StringReader

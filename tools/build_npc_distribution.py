@@ -436,10 +436,14 @@ def verify_host_tests(directory):
         name = suite.attrib['name']
         if name in suites: raise ValueError('Duplicate host test suite: ' + name)
         suites[name] = {key: int(suite.attrib.get(key, 0)) for key in ('tests', 'failures', 'errors', 'skipped')}
-    required = {'LicensedNpcBundleTest': 3, 'StageNpcDemoSceneTest': 2, 'StageNpcDemoMapGuardTest': 2}
+    required = {
+        'LicensedNpcBundleTest': ('gg.grounds.minestom.lobby.scene.LicensedNpcBundleTest', 3),
+        'StageNpcDemoSceneTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoSceneTest', 2),
+        'StageNpcDemoMapGuardTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoMapGuardTest', 2),
+    }
     qualified = 0
-    for name, minimum in required.items():
-        suite = suites.get('gg.grounds.minestom.lobby.scene.' + name)
+    for name, (fqcn, minimum) in required.items():
+        suite = suites.get(fqcn)
         if suite is None or suite['tests'] < minimum or suite['skipped'] or suite['failures'] or suite['errors']:
             raise ValueError('Required licensed host suite did not run completely: ' + name)
         qualified += suite['tests']

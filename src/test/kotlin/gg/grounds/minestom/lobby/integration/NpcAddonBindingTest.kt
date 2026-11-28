@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.integration
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test

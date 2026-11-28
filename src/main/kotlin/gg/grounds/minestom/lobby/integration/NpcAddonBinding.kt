@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.integration
 
 /** Build-time addon identity; Stage must never offer a different pack for these models. */
 internal class NpcAddonBinding(private val sha1: String) {

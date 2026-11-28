@@ -1,7 +1,7 @@
 package gg.grounds.minestom.lobby.feature.spawn
 
-import gg.grounds.minestom.lobby.LobbyMessage
-import gg.grounds.minestom.lobby.LobbyMessages
+import gg.grounds.minestom.lobby.integration.LobbyMessage
+import gg.grounds.minestom.lobby.integration.LobbyMessages
 import net.minestom.server.command.builder.Command
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.Player

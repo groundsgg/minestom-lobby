@@ -1,8 +1,13 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.scene.*
+import gg.grounds.minestom.lobby.scene.ControlledRuntime
+import gg.grounds.minestom.lobby.scene.TestPlayer
+import gg.grounds.minestom.lobby.scene.lobbySceneFixture
+import gg.grounds.minestom.lobby.scene.with
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource

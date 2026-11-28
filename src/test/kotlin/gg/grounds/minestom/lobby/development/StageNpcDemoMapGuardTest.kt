@@ -1,6 +1,6 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
-import gg.grounds.minestom.lobby.*
+import gg.grounds.minestom.lobby.scene.lobbySceneFixture
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.scene.format.Vec3

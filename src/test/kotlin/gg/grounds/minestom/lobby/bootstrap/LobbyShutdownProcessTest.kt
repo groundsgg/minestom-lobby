@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.minestom.lobby.scene.lobbySceneFixture
 import gg.grounds.minestom.lobby.scene.with

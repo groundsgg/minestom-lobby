@@ -1,5 +1,6 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.development
 
+import gg.grounds.minestom.lobby.integration.NpcAddonBinding
 import java.net.URI
 import java.util.UUID
 import net.kyori.adventure.resource.ResourcePackInfo

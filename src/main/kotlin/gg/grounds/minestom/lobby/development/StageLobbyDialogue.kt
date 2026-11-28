@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.dialogue.core.validation.ValidatedDialogue
 import gg.grounds.dialogue.minestom.asset.AssetBundle

@@ -1,6 +1,7 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.integration
 
 import gg.grounds.analytics.minestom.GroundsAnalytics
+import gg.grounds.minestom.lobby.bootstrap.selectedRuntimeProviderIds
 import gg.grounds.runtime.GroundsModule
 import gg.grounds.runtime.GroundsServerContext
 

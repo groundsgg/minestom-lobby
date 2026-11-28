@@ -1,5 +1,7 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.development
 
+import gg.grounds.minestom.lobby.integration.LobbyMessage
+import gg.grounds.minestom.lobby.integration.LobbyMessages
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.scene.format.Npc
 import gg.grounds.scene.format.SceneDocument

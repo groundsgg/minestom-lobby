@@ -1,6 +1,8 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
+import gg.grounds.minestom.lobby.scene.StageDialogueLabel
 import gg.grounds.scene.format.*
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec

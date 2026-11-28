@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.runtime.GroundsModuleProvider
 import gg.grounds.runtime.ServerType

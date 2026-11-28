@@ -1,11 +1,11 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.StageDialogueLabel
-import gg.grounds.minestom.lobby.scene.StageLobbyDialogue
 import gg.grounds.scene.format.*
 import net.minestom.server.coordinate.Pos
 

@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.scene.format.*
 import java.util.concurrent.CompletableFuture

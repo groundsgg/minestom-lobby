@@ -1,5 +1,7 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.bootstrap
 
+import gg.grounds.minestom.lobby.integration.AnalyticsModule
+import gg.grounds.minestom.lobby.integration.analyticsEnabled
 import gg.grounds.runtime.ServerType
 import gg.grounds.runtime.core.GroundsServer
 import gg.grounds.runtime.core.MapBlockRenderingModule

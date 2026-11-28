@@ -1,5 +1,8 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
+import gg.grounds.minestom.lobby.scene.ChunkGate
+import gg.grounds.minestom.lobby.scene.RendererFixture
+import gg.grounds.minestom.lobby.scene.awaitReady
 import gg.grounds.scene.format.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit

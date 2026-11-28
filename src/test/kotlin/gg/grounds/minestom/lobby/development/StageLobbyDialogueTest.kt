@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.dialogue.core.definition.DialogueBuilder
 import gg.grounds.dialogue.core.definition.DialogueDefinition.Choice
@@ -22,6 +22,14 @@ import gg.grounds.minestom.lobby.feature.dialogue.StageDialogueAssets
 import gg.grounds.minestom.lobby.feature.dialogue.StageDialogueContent
 import gg.grounds.minestom.lobby.feature.dialogue.dialogueBindings
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
+import gg.grounds.minestom.lobby.scene.LobbySceneActions
+import gg.grounds.minestom.lobby.scene.LobbyScenePlayerPolicy
+import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
+import gg.grounds.minestom.lobby.scene.RendererFixture
+import gg.grounds.minestom.lobby.scene.StageDialogueLabel
+import gg.grounds.minestom.lobby.scene.TestPlayer
+import gg.grounds.minestom.lobby.scene.guideKey
+import gg.grounds.minestom.lobby.scene.sceneTransform
 import gg.grounds.minigame.minestom.SidebarLocale
 import gg.grounds.scene.format.AssetKind
 import gg.grounds.scene.format.LocalId

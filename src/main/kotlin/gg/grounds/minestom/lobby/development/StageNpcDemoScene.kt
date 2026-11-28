@@ -1,6 +1,8 @@
-package gg.grounds.minestom.lobby.scene
+package gg.grounds.minestom.lobby.development
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
+import gg.grounds.minestom.lobby.scene.migrateGroundsQueueNpcScene
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.scene.format.*
 import java.nio.file.Files
