@@ -1,6 +1,14 @@
 package gg.grounds.minestom.lobby
 
 import gg.grounds.GameServerRetirement
+import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueCatalogue
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueInputs
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
+import gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition
+import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
 import gg.grounds.minestom.lobby.feature.spawn.LobbyEvents
@@ -68,11 +76,11 @@ internal class LobbyModule(
         world = created
         val (instanceContainer, spawn, loaded) = created
         val admission =
-            gg.grounds.minestom.lobby.scene.LobbyDialogueAdmission(
+            gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission(
                 "GROUNDS_DIALOGUE_DISTRIBUTION" in lodEnvironment ||
                     "GROUNDS_DIALOGUE_BINDING_SHA256" in lodEnvironment
             )
-        var composition: gg.grounds.minestom.lobby.scene.LobbySceneComposition? = null
+        var composition: gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition? = null
         var stageDialogue: LobbyDialogues? = null
         val prepared =
             try {
@@ -117,13 +125,14 @@ internal class LobbyModule(
                                     admission,
                                 )
                             else
-                                gg.grounds.minestom.lobby.scene.LobbySceneComposition.create(
-                                    prepared,
-                                    instanceContainer,
-                                    ctx.services,
-                                    dialoguePreview,
-                                    admission,
-                                )
+                                gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition
+                                    .create(
+                                        prepared,
+                                        instanceContainer,
+                                        ctx.services,
+                                        dialoguePreview,
+                                        admission,
+                                    )
                         composition = composed
                         stageDialogue = composed.dialogues
                         composed.request
@@ -155,21 +164,22 @@ internal class LobbyModule(
                         candidate?.requireUnchanged()
                         admission.complete(decision)
                         when (decision) {
-                            is gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification.Denied ->
+                            is gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification.Denied ->
                                 logger.warn(
                                     "Dialogue startup denied (sceneId={}, mapVersion={}, reason={})",
                                     it?.identity?.sceneId?.value ?: "absent",
                                     it?.identity?.mapVersion ?: "absent",
                                     decision.code,
                                 )
-                            is gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification.Admitted ->
+                            is gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification.Admitted ->
                                 logger.info(
                                     "Dialogue startup admitted (sceneId={}, mapVersion={}, buildGeneration={})",
                                     it?.identity?.sceneId?.value,
                                     it?.identity?.mapVersion,
                                     decision.buildGeneration,
                                 )
-                            gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification
+                            gg.grounds.minestom.lobby.feature.dialogue
+                                .LobbyDialogueRuntimeVerification
                                 .Unconfigured -> Unit
                         }
                         if (
@@ -177,7 +187,7 @@ internal class LobbyModule(
                                 composition
                                     ?.registrations
                                     ?.containsKey(
-                                        gg.grounds.minestom.lobby.scene.LobbyGuideContent
+                                        gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
                                             .DIALOGUE_ID
                                     ) == true
                         )

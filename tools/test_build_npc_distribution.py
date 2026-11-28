@@ -516,7 +516,7 @@ class DialogueDistributionTest(unittest.TestCase):
         output = self.root.parent / (self.root.name + '-qualified'); self.addCleanup(lambda: __import__('shutil').rmtree(output, ignore_errors=True))
         def exporter(command, **kwargs):
             self.assertEqual(command, ['chosen-java', '-cp', str(self.root / 'minestom-lobby.jar'),
-                                     'gg.grounds.minestom.lobby.scene.LobbyDialogueProfileExport',
+                                     'gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueProfileExport',
                                      '--distribution', str(self.root), '--scene', str(selected)])
             self.assertEqual(kwargs['env'], {'PATH': '/bin', 'HOME': '/tmp'})
         with mock.patch.dict(os.environ, {'PATH': '/bin', 'HOME': '/tmp', 'JAVA_TOOL_OPTIONS': 'bad', 'NATS_URL': 'bad'}, clear=True), \

@@ -15,6 +15,13 @@ import gg.grounds.dialogue.core.validation.ValidatedDialogue
 import gg.grounds.dialogue.core.validation.ValidationLimits
 import gg.grounds.dialogue.minestom.asset.AssetBundle
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueBinding
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
+import gg.grounds.minestom.lobby.feature.dialogue.StageDialogueAssets
+import gg.grounds.minestom.lobby.feature.dialogue.StageDialogueContent
+import gg.grounds.minestom.lobby.feature.dialogue.dialogueBindings
+import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minigame.minestom.SidebarLocale
 import gg.grounds.scene.format.AssetKind
 import gg.grounds.scene.format.LocalId

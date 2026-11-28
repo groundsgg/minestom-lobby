@@ -1,5 +1,6 @@
 package gg.grounds.minestom.lobby.scene
 
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueFileSnapshot
 import gg.grounds.npc.core.model.NpcModel
 import gg.grounds.scene.format.*
 import gg.grounds.scene.npc.minestom.SceneNpcTransformMapper

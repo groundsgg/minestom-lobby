@@ -210,7 +210,7 @@ exporter `--host-contract grounds:lobby-guide`. Story IDs never select providers
 contract requires one primary NPC start and the `guide` role; Stage remains built-in only.
 
 After standalone and embedded catalog verification, the exact distribution JAR runs
-`gg.grounds.minestom.lobby.scene.LobbyDialogueProfileExport` in a sanitized child environment.
+`gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueProfileExport` in a sanitized child environment.
 It installs the real Lobby module and creates the same Scene composition and Dialogue owner
 used at runtime in explicit metadata preparation mode, without starting a listener or invoking menus.
 This mode holds admission closed, contains no validated graph and cannot open a session. The JAR must contain matching

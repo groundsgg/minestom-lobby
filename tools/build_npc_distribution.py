@@ -324,7 +324,7 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
         environment = {key: value for key, value in os.environ.items() if key.upper() in TOOLING_ENVIRONMENT}
         with (staging / 'dialogue-export.log').open('w') as log:
             subprocess.run([java, '-cp', str(staging / 'minestom-lobby.jar'),
-                            'gg.grounds.minestom.lobby.scene.LobbyDialogueProfileExport',
+                            'gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueProfileExport',
                             '--distribution', str(staging), '--scene', str(dialogue_scene)] +
                            (['--host-contract', host_contract] if host_contract is not None else []),
                            check=True, env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=120)

@@ -3,6 +3,10 @@ package gg.grounds.minestom.lobby.scene
 import gg.grounds.dialogue.core.validation.ValidatedDialogue
 import gg.grounds.dialogue.minestom.asset.AssetBundle
 import gg.grounds.dialogue.presentation.DialogueTheme
+import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueBinding
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
+import gg.grounds.minestom.lobby.feature.dialogue.StageDialogueAssets
 import gg.grounds.scene.format.LocalId
 import gg.grounds.scene.minestom.SceneActionContext
 import gg.grounds.scene.minestom.SceneRuntimeIdentity
