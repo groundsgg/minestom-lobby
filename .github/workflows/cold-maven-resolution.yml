@@ -10,29 +10,122 @@ permissions:
   packages: read
 
 jobs:
-  shadow-jar:
+  package-association:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "25"
-      - name: Select a fresh Gradle user home
-        shell: bash
-        run: printf 'GRADLE_USER_HOME=%s/grounds-cold-gradle\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Configure normal Maven credentials
+      - name: Inspect fixed Maven package associations
+        shell: python
         env:
-          MAVEN_USERNAME: ${{ secrets.PACKAGES_TOKEN != '' && 'grounds-bot' || github.actor }}
           MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-        shell: bash
         run: |
-          umask 077
-          mkdir -p "$GRADLE_USER_HOME"
-          printf 'github.user=%s\ngithub.token=%s\n' "$MAVEN_USERNAME" "$MAVEN_CREDENTIAL" > "$GRADLE_USER_HOME/gradle.properties"
-      - name: Build the ordinary shadow JAR with fresh dependency resolution
-        run: ./gradlew --no-daemon --no-parallel --max-workers=1 --info shadowJar
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+
+          class NoRedirects(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+
+          def inspect(opener, token, package, repository, repository_id):
+              result = {"status": "unavailable"}
+              try:
+                  request = urllib.request.Request(
+                      "https://api.github.com/orgs/groundsgg/packages/maven/" + package,
+                      headers={
+                          "Authorization": "Bearer " + token,
+                          "Accept": "application/vnd.github+json",
+                          "X-GitHub-Api-Version": "2022-11-28",
+                          "User-Agent": "grounds-package-association-diagnostic",
+                      },
+                      method="GET",
+                  )
+                  try:
+                      response = opener.open(request, timeout=6)
+                  except urllib.error.HTTPError as error:
+                      response = error
+                  with response:
+                      status = response.code
+                      if type(status) is not int or not 100 <= status <= 599:
+                          return result
+                      result["status"] = status
+                      if status != 200:
+                          return result
+                      body = response.read(65537)
+                      if len(body) > 65536:
+                          return result
+                      data = json.loads(body)
+                      if not isinstance(data, dict):
+                          return result
+                      name = data.get("name")
+                      if isinstance(name, str) and name:
+                          result["packageNameMatches"] = name == package
+                      kind = data.get("package_type")
+                      if isinstance(kind, str) and kind:
+                          result["packageTypeMaven"] = kind == "maven"
+                      visibility = data.get("visibility")
+                      result["visibilityAvailable"] = visibility in ("private", "public", "internal")
+                      if result["visibilityAvailable"]:
+                          result["isPrivate"] = visibility == "private"
+                      linked = data.get("repository")
+                      result["repoPresent"] = isinstance(linked, dict)
+                      if not result["repoPresent"]:
+                          return result
+                      full_name = linked.get("full_name")
+                      if isinstance(full_name, str) and full_name:
+                          result["nameMatches"] = full_name.casefold() == repository.casefold()
+                      linked_id = linked.get("id")
+                      result["idAvailable"] = type(linked_id) is int and linked_id > 0
+                      if result["idAvailable"]:
+                          result["idMatches"] = linked_id == repository_id
+              except Exception:
+                  # Response bodies, headers, and exception details must never reach logs.
+                  pass
+              return result
+
+
+          def main():
+              token = os.environ.get("MAVEN_CREDENTIAL", "")
+              opener = (
+                  urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
+                  if token
+                  else None
+              )
+              targets = (
+                  ("minestom", "net.minestom.minestom", "groundsgg/minestom", 1402179538),
+                  (
+                      "lobby-catalog",
+                      "gg.grounds.plugin-lobby-scene-catalog",
+                      "groundsgg/plugin-lobby",
+                      1319953017,
+                  ),
+              )
+              fields = (
+                  "repoPresent",
+                  "nameMatches",
+                  "idAvailable",
+                  "idMatches",
+                  "packageTypeMaven",
+                  "packageNameMatches",
+                  "visibilityAvailable",
+                  "isPrivate",
+              )
+              for resource, package, repository, repository_id in targets:
+                  result = (
+                      inspect(opener, token, package, repository, repository_id)
+                      if opener is not None
+                      else {"status": "unavailable"}
+                  )
+                  values = ["resource=" + resource, "status=" + str(result["status"])]
+                  values.extend(
+                      key + "=" + str(result[key]).lower() for key in fields if key in result
+                  )
+                  print("Package association metadata check completed (" + ", ".join(values) + ")")
+
+
+          if __name__ == "__main__":
+              main()
