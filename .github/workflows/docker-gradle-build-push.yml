@@ -144,7 +144,9 @@ jobs:
               main()
 
   reusable:
-    uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@main
+    uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@346475e0747132ea9b9b83e6fe41a4c705a821dd
+    with:
+      packages-username: grounds-bot
     secrets:
       # Read-only, and only for resolving plugin-chat-minestom: its Maven
       # package is owned by the private plugin-chat repo, and this job's
