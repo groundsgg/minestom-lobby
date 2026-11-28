@@ -26,11 +26,12 @@ jobs:
           java-version: "25"
       - name: Configure normal Maven credentials
         env:
+          MAVEN_USERNAME: ${{ secrets.PACKAGES_TOKEN != '' && 'grounds-bot' || github.actor }}
           MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           umask 077
           mkdir -p "$GRADLE_USER_HOME"
-          printf 'github.user=grounds-bot\ngithub.token=%s\n' "$MAVEN_CREDENTIAL" > "$GRADLE_USER_HOME/gradle.properties"
+          printf 'github.user=%s\ngithub.token=%s\n' "$MAVEN_USERNAME" "$MAVEN_CREDENTIAL" > "$GRADLE_USER_HOME/gradle.properties"
       - name: Build the ordinary shadow JAR with fresh dependency resolution
         run: ./gradlew --no-daemon --no-parallel --max-workers=1 --info shadowJar
