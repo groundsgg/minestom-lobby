@@ -61,8 +61,12 @@ val bundledDialogueProjects =
     listOf("LobbyGuide" to "lobby-guide", "StageMechanic" to "stage-mechanic")
 val packageDialogueContent =
     bundledDialogueProjects.map { (taskName, projectName) ->
+        val source = layout.projectDirectory.dir("dialogue-content/$projectName")
+        require(source.asFile.isDirectory) {
+            "Missing bundled dialogue project: dialogue-content/$projectName"
+        }
         tasks.register<Zip>("package${taskName}Dialogue") {
-            from(layout.projectDirectory.dir("dialogue-content/$projectName")) {
+            from(source) {
                 include("dialogues/**/*.json", "texts/**/*.json", "context/host-catalog.json")
             }
             archiveFileName.set("$projectName.zip")
