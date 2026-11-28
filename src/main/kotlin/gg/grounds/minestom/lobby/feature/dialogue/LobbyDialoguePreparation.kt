@@ -30,7 +30,8 @@ internal object LobbyDialoguePreparation {
      * [services] is read only for an actual composition. [loadScene] remains deferred until
      * authored inputs and operator selection are captured. [onComposition] hands the exact owner to
      * the caller before fallible verification; production callers only assign the reference and
-     * close it in their existing preparation/terrain catch.
+     * close it in their existing preparation/terrain catch. This handoff is required even when
+     * preparation is expected to reject before composition.
      */
     fun prepare(
         loaded: LoadedLobbyMap,
@@ -40,7 +41,7 @@ internal object LobbyDialoguePreparation {
         admission: LobbyDialogueAdmission,
         loadScene: () -> PreparedLobbyScene?,
         sceneSelection: LobbyDialogueSceneSelection = LobbyDialogueSceneSelection(),
-        onComposition: (LobbySceneComposition) -> Unit = {},
+        onComposition: (LobbySceneComposition) -> Unit,
     ): PreparedLobbyDialogue {
         val authoredInputs =
             LobbyAuthoredDialogueInputs.read(loaded.root.toAbsolutePath().normalize())

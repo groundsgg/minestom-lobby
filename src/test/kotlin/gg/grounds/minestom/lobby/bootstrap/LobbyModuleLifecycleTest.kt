@@ -431,20 +431,32 @@ class LobbyModuleLifecycleTest {
             )
         )
         val created = world()
+        val global = MinecraftServer.getGlobalEventHandler()
+        val before = global.children.toSet()
+        val terrainFailure = IllegalStateException("broken terrain fixture")
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val observedOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<EventNode<Event>>()
         created.instance.setChunkLoader(
             object : net.minestom.server.instance.ChunkLoader {
                 override fun loadChunk(
                     instance: net.minestom.server.instance.Instance,
                     x: Int,
                     z: Int,
-                ): net.minestom.server.instance.Chunk? =
-                    throw IllegalStateException("broken terrain fixture")
+                ): net.minestom.server.instance.Chunk? {
+                    assertSame(created.instance, instance)
+                    loads.incrementAndGet()
+                    val owner =
+                        (global.children.toSet() - before).single {
+                            it.name.startsWith("lobby-dialogues-")
+                        }
+                    observedOwners.add(owner)
+                    throw terrainFailure
+                }
 
                 override fun saveChunk(chunk: net.minestom.server.instance.Chunk) = Unit
             }
         )
         val context = SceneContext()
-        val before = MinecraftServer.getGlobalEventHandler().children.toSet()
         val module =
             LobbyModule(
                 fatalStop = {},
@@ -452,7 +464,17 @@ class LobbyModuleLifecycleTest {
                 createWorld = { created },
             )
         try {
-            assertThrows(Exception::class.java) { module.install(context) }
+            val failure = assertThrows(Exception::class.java) { module.install(context) }
+            assertTrue(
+                generateSequence<Throwable>(failure) { it.cause }.any { it === terrainFailure }
+            )
+            assertTrue(loads.get() > 0, "The failing terrain loader must actually run")
+            assertEquals(
+                1,
+                observedOwners.size,
+                "The terrain loader must see the one actual dialogue owner",
+            )
+            assertTrue(observedOwners.none { it in global.children })
             assertFalse(MinecraftServer.getInstanceManager().instances.contains(created.instance))
             assertTrue(context.nodes.isEmpty())
             assertEquals(before, MinecraftServer.getGlobalEventHandler().children.toSet())

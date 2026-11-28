@@ -5,13 +5,10 @@ import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.NpcDemoPack
 import gg.grounds.minestom.lobby.development.StageNpcDemoAccess
 import gg.grounds.minestom.lobby.development.StageNpcDemoCommand
-import gg.grounds.minestom.lobby.development.requireStageNpcDemoMap
-import gg.grounds.minestom.lobby.development.withStageDialoguePreview
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePreparation
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification
-import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueSceneSelection
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
@@ -75,7 +72,6 @@ internal class LobbyModule(
     override fun install(ctx: GroundsServerContext) {
         val development = configuration.developmentSettings()
         val demoEnabled = development.npcDemoEnabled
-        val dialoguePreview = development.dialoguePreviewEnabled
         val nativeSolidEnabled = development.nativeSolidEnabled
         val content = GroundsNpcModelSource.configured(configuration.npcContent)
         val demoPack =
@@ -103,24 +99,7 @@ internal class LobbyModule(
                                 )
                                 .load(loaded)
                         },
-                        sceneSelection =
-                            LobbyDialogueSceneSelection(dialoguePreview || nativeSolidEnabled) {
-                                selected ->
-                                val native =
-                                    if (nativeSolidEnabled)
-                                        selected?.let {
-                                            it.copy(
-                                                scene =
-                                                    gg.grounds.minestom.lobby.development
-                                                        .nativeSolidDemoScene(it.scene)
-                                            )
-                                        }
-                                    else selected
-                                if (demoEnabled)
-                                    requireStageNpcDemoMap(loaded.source, native?.scene)
-                                if (dialoguePreview) native?.withStageDialoguePreview()?.prepared
-                                else native
-                            },
+                        sceneSelection = lobbyDialogueSceneSelection(development, loaded.source),
                         onComposition = { stageDialogue = it.dialogues },
                     )
                 val request = preparation.request
