@@ -1,0 +1,36 @@
+name: Cold Maven resolution
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/cold-maven-resolution.yml
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  shadow-jar:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GRADLE_USER_HOME: ${{ runner.temp }}/grounds-cold-gradle
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Configure normal Maven credentials
+        env:
+          MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          umask 077
+          mkdir -p "$GRADLE_USER_HOME"
+          printf 'github.user=grounds-bot\ngithub.token=%s\n' "$MAVEN_CREDENTIAL" > "$GRADLE_USER_HOME/gradle.properties"
+      - name: Build the ordinary shadow JAR with fresh dependency resolution
+        run: ./gradlew --no-daemon --no-parallel --max-workers=1 --info shadowJar
