@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
+import gg.grounds.minestom.lobby.scene.LobbyNpcContentSelection
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
 import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
@@ -66,6 +67,46 @@ class LobbyDialogueRuntimeSnapshotTest {
             }
         }
         return path
+    }
+
+    @Test
+    fun `configured owner captures content once and retains renderer provenance after source mutation`() {
+        val zip = content()
+        val source = GroundsNpcModelSource.configured(LobbyNpcContentSelection(zip.toString()))
+        assertFalse(source.toString().contains(zip.toString()))
+        val models = source.load(assets)
+        val captured = requireNotNull(GroundsNpcModelSource.snapshot(models))
+        val originalPin = LobbyDialogueDistributionBinding.pin(zip)
+        Files.writeString(zip, "mutated after first load")
+        assertSame(models, source.load(assets))
+        assertEquals(originalPin, captured.sourcePin)
+        assertSame(
+            captured.models,
+            requireNotNull(GroundsNpcModelSource.rendererSnapshot(prepared(models).renderers))
+                .content!!
+                .models,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            source.load(
+                AssetCatalog(
+                    assets.id,
+                    assets.version,
+                    assets.resourcePackCompatibility,
+                    emptyMap(),
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `configured owner delays blank missing and malformed input failures until load`() {
+        listOf("", directory.resolve("missing.zip").toString()).forEach { path ->
+            val source = GroundsNpcModelSource.configured(LobbyNpcContentSelection(path))
+            assertThrows(Exception::class.java) { source.load(assets) }
+        }
+        assertTrue(
+            GroundsNpcModelSource.configured(LobbyNpcContentSelection(null)).load(assets).isEmpty()
+        )
     }
 
     @Test

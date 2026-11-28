@@ -36,26 +36,34 @@ internal class NpcDemoPack(url: String, sha1: String) {
     }
 
     companion object {
-        fun configured(environment: Map<String, String> = System.getenv()): NpcDemoPack {
-            val sha1 =
-                requireNotNull(environment["GROUNDS_NPC_ADDON_SHA1"]) {
-                    "NPC demo addon digest missing"
-                }
+        fun configured(environment: Map<String, String> = System.getenv()): NpcDemoPack =
+            configured(
+                LobbyNpcAddonSelection(
+                    environment["GROUNDS_NPC_ADDON_URL"],
+                    environment["GROUNDS_NPC_ADDON_SHA1"],
+                ),
+                gg.grounds.minestom.lobby.scene.GroundsNpcModelSource.configured(
+                    gg.grounds.minestom.lobby.scene.LobbyNpcContentSelection(
+                        System.getProperty("grounds.npc.content")
+                            ?: environment["GROUNDS_NPC_CONTENT"]
+                    )
+                ),
+            )
+
+        fun configured(
+            addon: LobbyNpcAddonSelection,
+            content: gg.grounds.minestom.lobby.scene.GroundsNpcModelSource.ConfiguredSource,
+        ): NpcDemoPack {
+            val sha1 = requireNotNull(addon.sha1) { "NPC demo addon digest missing" }
             NpcAddonBinding.load().requireMatches(sha1)
             require(
-                gg.grounds.minestom.lobby.scene.GroundsNpcModelSource.load(
-                        gg.grounds.resourcepacks.catalog.GroundsAssetCatalog.catalog
-                    )
+                content
+                    .load(gg.grounds.resourcepacks.catalog.GroundsAssetCatalog.catalog)
                     .isNotEmpty()
             ) {
                 "Private NPC models missing from this distribution"
             }
-            return NpcDemoPack(
-                requireNotNull(environment["GROUNDS_NPC_ADDON_URL"]) {
-                    "NPC demo addon URL missing"
-                },
-                sha1,
-            )
+            return NpcDemoPack(requireNotNull(addon.url) { "NPC demo addon URL missing" }, sha1)
         }
     }
 }

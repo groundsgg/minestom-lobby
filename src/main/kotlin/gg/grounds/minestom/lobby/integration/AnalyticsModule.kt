@@ -1,7 +1,7 @@
 package gg.grounds.minestom.lobby.integration
 
 import gg.grounds.analytics.minestom.GroundsAnalytics
-import gg.grounds.minestom.lobby.bootstrap.selectedRuntimeProviderIds
+import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.runtime.GroundsModule
 import gg.grounds.runtime.GroundsServerContext
 
@@ -12,7 +12,7 @@ import gg.grounds.runtime.GroundsServerContext
  * Until this existed only the Velocity proxy wrote events, so everything that happens *on a server*
  * — who was on a lobby and when, and therefore Prism's Presence view — was missing. The library is
  * not a runtime provider (nothing discovers it), which is why this is a module with a call site
- * rather than a line in [selectedRuntimeProviderIds].
+ * rather than a line in [LobbyConfiguration.selectedRuntimeProviderIds].
  *
  * `install` runs once Minestom is initialised, so the global event handler exists; the library
  * hangs everything on one child node, and [stop] removes it.
@@ -38,4 +38,4 @@ internal class AnalyticsModule(private val minigameId: String) : GroundsModule {
  * connection.
  */
 internal fun analyticsEnabled(env: Map<String, String> = System.getenv()): Boolean =
-    !env["ANALYTICS_ENABLED"].orEmpty().trim().equals("false", ignoreCase = true)
+    LobbyConfiguration.analyticsEnabled(env)

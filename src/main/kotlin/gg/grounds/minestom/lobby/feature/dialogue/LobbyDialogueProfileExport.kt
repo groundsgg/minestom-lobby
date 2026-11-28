@@ -1,7 +1,7 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.GroundsPluginLobbyProvider
-import gg.grounds.minestom.lobby.bootstrap.selectedRuntimeProviderIds
+import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.integration.NpcAddonBinding
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
@@ -152,7 +152,7 @@ object LobbyDialogueProfileExport {
         val provider = GroundsPluginLobbyProvider()
         require(
             provider.id == "grounds.lobby.navigator" &&
-                provider.id in selectedRuntimeProviderIds(emptyMap())
+                provider.id in LobbyConfiguration.selectedRuntimeProviderIds(emptyMap())
         ) {
             "Dialogue service variant is not selected by this runtime"
         }

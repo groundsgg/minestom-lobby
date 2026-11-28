@@ -8,18 +8,33 @@ import java.util.Collections
 
 /** Product content loading and exact catalogue checks stay in the Grounds host. */
 internal object GroundsNpcModelSource {
-    private val configuredContent by lazy {
-        val configured =
-            System.getProperty("grounds.npc.content") ?: System.getenv("GROUNDS_NPC_CONTENT")
-        configured?.let {
-            require(it.isNotBlank()) { "NPC content path must not be blank" }
-            capture(java.nio.file.Path.of(it)).also { loaded -> requireBinding(loaded.content) }
-        }
+    private val defaultConfigured by lazy {
+        configured(
+            LobbyNpcContentSelection(
+                System.getProperty("grounds.npc.content") ?: System.getenv("GROUNDS_NPC_CONTENT")
+            )
+        )
     }
 
-    /** One immutable snapshot per host startup; absent configuration means neutral content. */
-    fun load(assets: AssetCatalog): Map<AssetKey, NpcModel> =
-        configuredContent?.also { validate(assets, it.models) }?.models ?: emptyMap()
+    fun configured(selection: LobbyNpcContentSelection): ConfiguredSource =
+        ConfiguredSource(selection.configuredPath)
+
+    class ConfiguredSource internal constructor(private val configuredPath: String?) {
+        private val content by lazy {
+            configuredPath?.let {
+                require(it.isNotBlank()) { "NPC content path must not be blank" }
+                capture(java.nio.file.Path.of(it)).also { loaded -> requireBinding(loaded.content) }
+            }
+        }
+
+        fun load(assets: AssetCatalog): Map<AssetKey, NpcModel> =
+            content?.also { validate(assets, it.models) }?.models ?: emptyMap()
+
+        override fun toString(): String = "ConfiguredSource(redacted)"
+    }
+
+    /** Explicit compatibility adapter; production wiring supplies one configured owner. */
+    fun load(assets: AssetCatalog): Map<AssetKey, NpcModel> = defaultConfigured.load(assets)
 
     /** Explicit path for tooling and host tests. Configured errors are never treated as absence. */
     fun load(assets: AssetCatalog, contentPath: java.nio.file.Path?): Map<AssetKey, NpcModel> =

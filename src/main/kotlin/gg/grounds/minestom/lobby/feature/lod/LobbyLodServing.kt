@@ -103,8 +103,17 @@ internal object LobbyLodServing {
         env: Map<String, String>,
         permissions: () -> Permissions?,
         metrics: () -> MeterRegistry?,
+    ): AutoCloseable? = install(parent, lobby, settingsFromEnvironment(env), permissions, metrics)
+
+    fun install(
+        parent: EventNode<Event>,
+        lobby: LobbyMap,
+        settings: LobbyLodServingSettings?,
+        permissions: () -> Permissions?,
+        metrics: () -> MeterRegistry?,
     ): AutoCloseable? =
-        configure(env, lobby.loaded, MinestomLodAdapter::registrySha256) { settings, expected ->
+        configure(settings, lobby.loaded, MinestomLodAdapter::registrySha256) { settings, expected
+            ->
             // Discovery is deferred until an entitled compatible client needs the immutable source.
             val control =
                 LodEntitledHttpClient(settings.origin, settings.readCapability(), expected)
@@ -133,19 +142,30 @@ internal object LobbyLodServing {
             }
         }
 
+    fun settingsFromEnvironment(env: Map<String, String>): LobbyLodServingSettings? =
+        try {
+            LobbyLodServingSettings.fromEnvironment(env)
+        } catch (_: Exception) {
+            logger.warn("LOD serving disabled: invalid or incomplete configuration")
+            null
+        }
+
     fun configure(
         env: Map<String, String>,
         loaded: LoadedLobbyMap,
         registry: () -> String,
         install: (LobbyLodServingSettings, LodExpectation) -> AutoCloseable,
     ): AutoCloseable? {
-        val settings =
-            try {
-                LobbyLodServingSettings.fromEnvironment(env)
-            } catch (_: Exception) {
-                logger.warn("LOD serving disabled: invalid or incomplete configuration")
-                return null
-            } ?: return null
+        return configure(settingsFromEnvironment(env), loaded, registry, install)
+    }
+
+    fun configure(
+        settings: LobbyLodServingSettings?,
+        loaded: LoadedLobbyMap,
+        registry: () -> String,
+        install: (LobbyLodServingSettings, LodExpectation) -> AutoCloseable,
+    ): AutoCloseable? {
+        settings ?: return null
         return try {
             val expected = settings.expectation(loaded, registry())
             if (expected == null) {

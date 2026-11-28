@@ -57,15 +57,15 @@ internal object LobbyDialogueRuntimeVerification {
         }
 
         companion object {
-            internal fun anchored(environment: Map<String, String>): Preparation =
-                capture(environment)
+            internal fun anchored(selection: LobbyDialogueDistributionSelection): Preparation =
+                capture(selection)
 
-            private fun capture(environment: Map<String, String>): Preparation {
-                if (DIRECTORY !in environment && DIGEST !in environment) return Unconfigured
+            private fun capture(selection: LobbyDialogueDistributionSelection): Preparation {
+                if (!selection.required) return Unconfigured
                 var phase = "configuration_invalid"
                 return try {
-                    val root = Path.of(requireNotNull(environment[DIRECTORY]))
-                    val anchor = requireNotNull(environment[DIGEST])
+                    val root = Path.of(requireNotNull(selection.directory))
+                    val anchor = requireNotNull(selection.bindingSha256)
                     require(
                         root.isAbsolute && root.toString().isNotBlank() && sha256.matches(anchor)
                     )
@@ -158,7 +158,11 @@ internal object LobbyDialogueRuntimeVerification {
     private val sha256 = Regex("[0-9a-f]{64}")
     private val sha1 = Regex("[0-9a-f]{40}")
 
-    fun prepare(environment: Map<String, String>): Preparation = Prepared.anchored(environment)
+    fun prepare(selection: LobbyDialogueDistributionSelection): Preparation =
+        Prepared.anchored(selection)
+
+    fun prepare(environment: Map<String, String>): Preparation =
+        prepare(LobbyDialogueDistributionSelection(environment[DIRECTORY], environment[DIGEST]))
 
     fun verify(
         environment: Map<String, String>,

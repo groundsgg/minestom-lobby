@@ -123,8 +123,17 @@ internal object LobbyLodPilot {
         env: Map<String, String>,
         permissions: () -> Permissions?,
         metrics: () -> MeterRegistry?,
+    ): AutoCloseable? = install(parent, lobby, settingsFromEnvironment(env), permissions, metrics)
+
+    fun install(
+        parent: EventNode<Event>,
+        lobby: LobbyMap,
+        settings: LobbyLodPilotSettings?,
+        permissions: () -> Permissions?,
+        metrics: () -> MeterRegistry?,
     ): AutoCloseable? =
-        configure(env, lobby.loaded, MinestomLodAdapter::registrySha256) { settings, expected ->
+        configure(settings, lobby.loaded, MinestomLodAdapter::registrySha256) { settings, expected
+            ->
             val client =
                 LodPilotHttpClient(
                     settings.origin,
@@ -158,19 +167,30 @@ internal object LobbyLodPilot {
             }
         }
 
+    fun settingsFromEnvironment(env: Map<String, String>): LobbyLodPilotSettings? =
+        try {
+            LobbyLodPilotSettings.fromEnvironment(env)
+        } catch (_: Exception) {
+            logger.warn("LOD pilot disabled: invalid or incomplete configuration")
+            null
+        }
+
     fun configure(
         env: Map<String, String>,
         loaded: LoadedLobbyMap,
         registry: () -> String,
         install: (LobbyLodPilotSettings, LodExpectation) -> AutoCloseable,
     ): AutoCloseable? {
-        val settings =
-            try {
-                LobbyLodPilotSettings.fromEnvironment(env)
-            } catch (_: Exception) {
-                logger.warn("LOD pilot disabled: invalid or incomplete configuration")
-                return null
-            } ?: return null
+        return configure(settingsFromEnvironment(env), loaded, registry, install)
+    }
+
+    fun configure(
+        settings: LobbyLodPilotSettings?,
+        loaded: LoadedLobbyMap,
+        registry: () -> String,
+        install: (LobbyLodPilotSettings, LodExpectation) -> AutoCloseable,
+    ): AutoCloseable? {
+        settings ?: return null
         return try {
             val expected = settings.expectation(loaded, registry())
             if (expected == null) {

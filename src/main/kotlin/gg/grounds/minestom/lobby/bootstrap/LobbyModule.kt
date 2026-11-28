@@ -1,12 +1,11 @@
 package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.GameServerRetirement
+import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.NpcDemoPack
 import gg.grounds.minestom.lobby.development.StageNpcDemoAccess
 import gg.grounds.minestom.lobby.development.StageNpcDemoCommand
 import gg.grounds.minestom.lobby.development.requireStageNpcDemoMap
-import gg.grounds.minestom.lobby.development.stageDialoguePreviewEnabled
-import gg.grounds.minestom.lobby.development.stageNpcDemoEnabled
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueCatalogue
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueInputs
@@ -32,6 +31,7 @@ import gg.grounds.minestom.lobby.world.LobbyWorld
 import gg.grounds.minestom.lobby.world.MapDistribution
 import gg.grounds.modules.get
 import gg.grounds.permissions.Permissions
+import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.runtime.GroundsModule
 import gg.grounds.runtime.GroundsServerContext
 import gg.grounds.scene.minestom.SceneRuntimeCreationResult
@@ -51,8 +51,10 @@ import org.slf4j.LoggerFactory
 
 internal class LobbyModule(
     private val fatalStop: () -> Unit,
-    private val lodEnvironment: Map<String, String> = System.getenv(),
-    private val createWorld: () -> LobbyMap = LobbyWorld::createInstance,
+    private val configuration: LobbyConfiguration,
+    private val createWorld: () -> LobbyMap = {
+        LobbyWorld.createInstance(configuration.world, configuration.mapDistribution)
+    },
     private val createRuntime:
         (SceneRuntimeRequest) -> CompletionStage<SceneRuntimeCreationResult> =
         SceneRuntimeFactory::create,
@@ -71,19 +73,20 @@ internal class LobbyModule(
     override val id: String = "grounds.lobby"
 
     override fun install(ctx: GroundsServerContext) {
-        val demoEnabled = stageNpcDemoEnabled()
-        val dialoguePreview = stageDialoguePreviewEnabled(lodEnvironment)
-        require(!dialoguePreview || demoEnabled) { "Stage dialogue preview requires the NPC demo" }
-        val nativeSolidEnabled = System.getenv("GROUNDS_NPC_NATIVE_SOLID_POC") == "true"
-        require(!nativeSolidEnabled || demoEnabled) { "Native SOLID probe requires the Stage demo" }
-        val demoPack = if (demoEnabled) NpcDemoPack.configured() else null
+        val development = configuration.developmentSettings()
+        val demoEnabled = development.npcDemoEnabled
+        val dialoguePreview = development.dialoguePreviewEnabled
+        val nativeSolidEnabled = development.nativeSolidEnabled
+        val content = GroundsNpcModelSource.configured(configuration.npcContent)
+        val demoPack =
+            if (demoEnabled) NpcDemoPack.configured(configuration.npcAddonSelection(), content)
+            else null
         val created = createWorld()
         world = created
         val (instanceContainer, spawn, loaded) = created
         val admission =
             gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission(
-                "GROUNDS_DIALOGUE_DISTRIBUTION" in lodEnvironment ||
-                    "GROUNDS_DIALOGUE_BINDING_SHA256" in lodEnvironment
+                configuration.dialogueDistribution.required
             )
         var composition: gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition? = null
         var stageDialogue: LobbyDialogues? = null
@@ -91,7 +94,8 @@ internal class LobbyModule(
             try {
                 val authoredInputs =
                     LobbyAuthoredDialogueInputs.read(loaded.root.toAbsolutePath().normalize())
-                val operatorPreparation = LobbyDialogueRuntimeVerification.prepare(lodEnvironment)
+                val operatorPreparation =
+                    LobbyDialogueRuntimeVerification.prepare(configuration.dialogueDistribution)
                 val catalogue =
                     LobbyAuthoredDialogueCatalogue.load(
                         authoredInputs,
@@ -101,7 +105,8 @@ internal class LobbyModule(
                 require(candidate == null || (!dialoguePreview && !nativeSolidEnabled)) {
                     "Authored Story cannot use a transformed scene"
                 }
-                LobbySceneLoader()
+                val assets = GroundsAssetCatalog.catalog
+                LobbySceneLoader(assets, LobbySceneRenderers(assets, content.load(assets)))
                     .load(loaded)
                     .also {
                         require(candidate == null || it != null) {
@@ -289,12 +294,13 @@ internal class LobbyModule(
         preparedDialogue?.let { dialogue ->
             DialoguePackReadiness(dialogue::confirmPack).register(node)
         }
+        val lod = configuration.lodSettings()
         lodPilot =
-            if (lodEnvironment["GROUNDS_LOD_SERVING_ENABLED"] == "true")
+            if (lod.serving != null)
                 LobbyLodServing.install(
                     node,
                     created,
-                    lodEnvironment,
+                    lod.serving,
                     { ctx.services.get<Permissions>() },
                     { ctx.services.get<MeterRegistry>() },
                 )
@@ -302,7 +308,7 @@ internal class LobbyModule(
                 LobbyLodPilot.install(
                     node,
                     created,
-                    lodEnvironment,
+                    lod.pilot,
                     { ctx.services.get<Permissions>() },
                     { ctx.services.get<MeterRegistry>() },
                 )
@@ -359,7 +365,7 @@ internal class LobbyModule(
      */
     private fun watchPins(loaded: LoadedLobbyMap, ctx: GroundsServerContext) {
         val source = loaded.source as? LobbyMapSource.Published ?: return
-        val natsUrl = System.getenv("NATS_URL")
+        val natsUrl = configuration.pinWatcher.natsUrl
         if (natsUrl.isNullOrBlank()) {
             logger.info(
                 "Lobby map pin watcher disabled (map={}, reason=nats_unset)",
@@ -367,7 +373,7 @@ internal class LobbyModule(
             )
             return
         }
-        val distribution = MapDistribution()
+        val distribution = MapDistribution(configuration.mapDistribution)
         pinWatcher =
             LobbyPinWatcher.start(
                 source = source,

@@ -43,6 +43,9 @@ internal class MapDistribution(
     val environment: String = System.getenv("MAPS_ENVIRONMENT") ?: DEFAULT_ENVIRONMENT,
     private val cacheDir: Path = Path.of(System.getenv("MAPS_CACHE_DIR") ?: DEFAULT_CACHE_DIR),
 ) {
+    constructor(
+        settings: MapDistributionSettings
+    ) : this(settings.cdnBase, settings.environment, Path.of(settings.cacheDirectory))
 
     private val logger = LoggerFactory.getLogger(MapDistribution::class.java)
 
