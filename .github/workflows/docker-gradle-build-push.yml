@@ -14,6 +14,33 @@ permissions:
   actions: write
 
 jobs:
+  diagnose-maven-credential:
+    # Temporary metadata-only check while private Maven resolution is blocked.
+    # Same-repository PRs use the same secret selection as the Docker build.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Classify Maven credential
+        shell: bash
+        env:
+          MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          MAVEN_CREDENTIAL_SOURCE: ${{ secrets.PACKAGES_TOKEN != '' && 'packages_token' || 'fallback' }}
+        run: |
+          case "${MAVEN_CREDENTIAL}" in
+            ghp_*) kind=classic ;;
+            gho_*) kind=oauth ;;
+            github_pat_*) kind=fine-grained ;;
+            ghs_*) kind=installation ;;
+            '') kind=unset ;;
+            *) kind=unclassified ;;
+          esac
+          printf 'Classified Maven credential successfully (kind=%s, source=%s)\n' \
+            "${kind}" "${MAVEN_CREDENTIAL_SOURCE}"
+
   reusable:
     uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@main
     secrets:
