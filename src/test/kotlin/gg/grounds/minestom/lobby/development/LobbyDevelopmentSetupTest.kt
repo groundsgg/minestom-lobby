@@ -30,6 +30,7 @@ import net.minestom.server.entity.PlayerHand
 import net.minestom.server.event.Event
 import net.minestom.server.event.EventDispatcher
 import net.minestom.server.event.EventNode
+import net.minestom.server.event.entity.EntityTeleportEvent
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent
 import net.minestom.server.event.player.PlayerEntityInteractEvent
@@ -89,9 +90,15 @@ class LobbyDevelopmentSetupTest {
                         queries += it.uuid
                         permitted
                     }
-                val spawn = SpawnCommand(Pos(100.0, 173.0, 100.0), restore)
+                val spawnDestination = Pos(-5.0, 174.0, 15.0)
+                val modesAtSpawn = mutableListOf<GameMode>()
+                val spawn = SpawnCommand(spawnDestination, restore)
                 manager.register(spawn)
                 val node = EventNode.all("staged-demo-access")
+                node.addListener(EntityTeleportEvent::class.java) {
+                    if (it.entity === player && it.newPosition == spawnDestination)
+                        modesAtSpawn += player.gameMode
+                }
                 try {
                     assertNull(manager.getCommand("npctest"))
                     assertTrue(queries.isEmpty(), "Install must not query player permissions")
@@ -104,6 +111,7 @@ class LobbyDevelopmentSetupTest {
                     assertEquals(listOf(player.uuid, player.uuid), queries)
                     assertEquals(GameMode.CREATIVE, player.gameMode)
                     manager.execute(player, "spawn")
+                    assertEquals(listOf(GameMode.ADVENTURE), modesAtSpawn)
                     assertEquals(GameMode.ADVENTURE, player.gameMode)
                     player.teleport(Pos(-7.0, 173.0, 17.0)).join()
                     manager.execute(player, "npctest mode")
