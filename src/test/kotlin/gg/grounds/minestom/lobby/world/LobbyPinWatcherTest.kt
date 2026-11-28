@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.world
 
 import io.nats.client.Connection
 import io.nats.client.Dispatcher

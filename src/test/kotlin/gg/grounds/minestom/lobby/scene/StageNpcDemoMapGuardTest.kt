@@ -1,6 +1,7 @@
 package gg.grounds.minestom.lobby.scene
 
 import gg.grounds.minestom.lobby.*
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.scene.format.Vec3
 import java.nio.file.Path

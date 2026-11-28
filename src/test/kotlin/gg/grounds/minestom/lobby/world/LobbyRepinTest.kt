@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.world
 
 import java.time.Duration
 import java.util.concurrent.CancellationException

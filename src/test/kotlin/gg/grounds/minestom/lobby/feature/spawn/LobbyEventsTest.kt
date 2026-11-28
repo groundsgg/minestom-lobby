@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.feature.spawn
 
 import java.net.SocketAddress
 import java.util.UUID

@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.world
 
 import com.google.gson.JsonParser
 import java.time.Duration

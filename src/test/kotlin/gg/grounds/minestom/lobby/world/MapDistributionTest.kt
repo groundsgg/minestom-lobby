@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.world
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer

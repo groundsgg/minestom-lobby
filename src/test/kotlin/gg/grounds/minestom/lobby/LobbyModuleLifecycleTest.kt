@@ -3,6 +3,9 @@ package gg.grounds.minestom.lobby
 import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.scene.*
+import gg.grounds.minestom.lobby.world.LoadedLobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.modules.ServiceRegistry
 import gg.grounds.modules.core.DefaultServiceRegistry
 import gg.grounds.modules.register

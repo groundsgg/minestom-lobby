@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby
+package gg.grounds.minestom.lobby.world
 
 import gg.grounds.runtime.core.world.GroundsWorld
 import gg.grounds.runtime.core.world.WorldIdentity

@@ -1,10 +1,10 @@
 package gg.grounds.minestom.lobby.scene
 
 import gg.grounds.lobby.GroundsPluginLobbyProvider
-import gg.grounds.minestom.lobby.LoadedLobbyMap
-import gg.grounds.minestom.lobby.LobbyMapSource
 import gg.grounds.minestom.lobby.NpcAddonBinding
 import gg.grounds.minestom.lobby.selectedRuntimeProviderIds
+import gg.grounds.minestom.lobby.world.LoadedLobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.modules.ServiceRegistry
 import gg.grounds.modules.core.DefaultServiceRegistry
 import gg.grounds.modules.get

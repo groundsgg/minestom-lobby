@@ -2,6 +2,9 @@ package gg.grounds.minestom.lobby
 
 import gg.grounds.minestom.lobby.scene.lobbySceneFixture
 import gg.grounds.minestom.lobby.scene.with
+import gg.grounds.minestom.lobby.world.LoadedLobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.runtime.GroundsModule
 import gg.grounds.runtime.GroundsServerContext

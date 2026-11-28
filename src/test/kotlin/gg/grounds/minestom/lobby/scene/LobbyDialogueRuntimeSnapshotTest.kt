@@ -1,8 +1,8 @@
 package gg.grounds.minestom.lobby.scene
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
-import gg.grounds.minestom.lobby.LoadedLobbyMap
-import gg.grounds.minestom.lobby.LobbyMapSource
+import gg.grounds.minestom.lobby.world.LoadedLobbyMap
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.modules.core.DefaultServiceRegistry
 import gg.grounds.scene.format.*
 import java.nio.file.Files

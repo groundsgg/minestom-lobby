@@ -1,5 +1,6 @@
 package gg.grounds.minestom.lobby
 
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.scene.format.Npc
 import gg.grounds.scene.format.SceneDocument
 import gg.grounds.scene.format.Vec3
