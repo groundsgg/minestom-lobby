@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Audit the two fixed Minestom artifact HEAD responses
+      - name: Check credential boundary whitespace before the fixed HEAD audit
         shell: python
         env:
           MAVEN_USERNAME: ${{ secrets.PACKAGES_TOKEN != '' && 'grounds-bot' || github.actor }}
@@ -60,11 +60,21 @@ jobs:
           def main():
               username = os.environ.get("MAVEN_USERNAME", "")
               token = os.environ.get("MAVEN_CREDENTIAL", "")
-              opener = (
-                  urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
-                  if username and token
-                  else None
+              normalized = token.strip()
+              boundary_whitespace_present = normalized != token
+              probe_skipped = not (boundary_whitespace_present and normalized and username)
+              print(
+                  "Maven credential boundary check completed (credentialAvailable="
+                  + str(bool(token)).lower()
+                  + ", boundaryWhitespacePresent="
+                  + str(boundary_whitespace_present).lower()
+                  + ", probeSkipped="
+                  + str(probe_skipped).lower()
+                  + ")"
               )
+              if probe_skipped:
+                  return
+              opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
               targets = (
                   (
                       "minestom-pom",
@@ -76,7 +86,7 @@ jobs:
                   ),
               )
               for resource, url in targets:
-                  status = inspect(opener, username, token, url) if opener is not None else "unavailable"
+                  status = inspect(opener, username, normalized, url)
                   print("Maven artifact HEAD audit completed (resource=" + resource + ", status=" + str(status) + ")")
 
 
