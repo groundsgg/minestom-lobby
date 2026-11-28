@@ -41,6 +41,101 @@ jobs:
           printf 'Classified Maven credential successfully (kind=%s, source=%s)\n' \
             "${kind}" "${MAVEN_CREDENTIAL_SOURCE}"
 
+      - name: Inspect Maven credential API access
+        shell: python
+        env:
+          MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+
+          class NoRedirects(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+
+          def flag(value):
+              return str(bool(value)).lower()
+
+
+          def inspect(opener, token, path, repository=False):
+              result = {
+                  "status": "unavailable",
+                  "scopeHeaderAvailable": False,
+                  "packagesReadScope": False,
+                  "repoScope": False,
+                  "ssoRequired": False,
+                  "rateLimitExhausted": False,
+                  "permissionsAvailable": False,
+                  "pull": False,
+              }
+              try:
+                  request = urllib.request.Request(
+                      "https://api.github.com" + path,
+                      headers={
+                          "Authorization": "Bearer " + token,
+                          "Accept": "application/vnd.github+json",
+                          "X-GitHub-Api-Version": "2022-11-28",
+                          "User-Agent": "grounds-maven-access-diagnostic",
+                      },
+                      method="GET",
+                  )
+                  try:
+                      response = opener.open(request, timeout=6)
+                  except urllib.error.HTTPError as error:
+                      response = error
+                  with response:
+                      result["status"] = response.code
+                      headers = response.headers
+                      result["scopeHeaderAvailable"] = "X-OAuth-Scopes" in headers
+                      scopes = {s.strip() for s in headers.get("X-OAuth-Scopes", "").split(",")}
+                      result["packagesReadScope"] = bool(scopes & {"read:packages", "write:packages"})
+                      result["repoScope"] = "repo" in scopes
+                      result["ssoRequired"] = headers.get("X-GitHub-SSO", "").split(";", 1)[0].strip().lower() == "required"
+                      result["rateLimitExhausted"] = headers.get("X-RateLimit-Remaining") == "0"
+                      if repository and response.code == 200:
+                          data = json.loads(response.read(65537))
+                          permissions = data.get("permissions") if isinstance(data, dict) else None
+                          pull = permissions.get("pull") if isinstance(permissions, dict) else None
+                          result["permissionsAvailable"] = isinstance(pull, bool)
+                          result["pull"] = pull is True
+              except Exception:
+                  # Never print exception details: responses or headers may contain secrets.
+                  pass
+              return result
+
+
+          def main():
+              token = os.environ.get("MAVEN_CREDENTIAL", "")
+              if not token:
+                  print("GitHub API metadata checks skipped (reason=credential_unset)")
+                  return
+              opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
+              endpoints = [("credential", "/user", False)]
+              for repository in ("minestom", "plugin-lobby", "plugin-analytics", "plugin-chat", "plugin-notifications", "plugin-voice", "library-minigame-api"):
+                  endpoints.append((repository, "/repos/groundsgg/" + repository, True))
+              endpoints.extend([
+                  ("minestom-version", "/orgs/groundsgg/packages/maven/net.minestom.minestom/versions/70934330", False),
+                  ("lobby-catalog-version", "/orgs/groundsgg/packages/maven/gg.grounds.plugin-lobby-scene-catalog/versions/72087292", False),
+              ])
+              for resource, path, repository in endpoints:
+                  result = inspect(opener, token, path, repository)
+                  fields = ["resource=" + resource, "status=" + str(result["status"])]
+                  keys = ["ssoRequired", "rateLimitExhausted"]
+                  if resource == "credential":
+                      keys.extend(["scopeHeaderAvailable", "packagesReadScope", "repoScope"])
+                  if repository:
+                      keys.extend(["permissionsAvailable", "pull"])
+                  fields.extend(key + "=" + flag(result[key]) for key in keys)
+                  print("GitHub API metadata check completed (" + ", ".join(fields) + ")")
+
+
+          if __name__ == "__main__":
+              main()
+
   reusable:
     uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@main
     secrets:
