@@ -9,6 +9,7 @@ pluginManagement {
                 username = providers.gradleProperty("github.user").get()
                 password = providers.gradleProperty("github.token").get()
             }
+            authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
         }
         gradlePluginPortal()
     }

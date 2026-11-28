@@ -198,6 +198,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
         content { includeGroup("net.minestom") }
     }
     maven {
@@ -206,6 +207,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
     maven {
         url = uri("https://maven.pkg.github.com/groundsgg/plugin-lobby")
@@ -213,6 +215,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
     maven {
         url = uri("https://maven.pkg.github.com/groundsgg/*")
@@ -220,6 +223,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
 }
 
@@ -344,6 +348,7 @@ val dialogueArtifacts =
                 username = providers.gradleProperty("github.user").get()
                 password = providers.gradleProperty("github.token").get()
             }
+            authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
         }
     }
 
@@ -363,6 +368,7 @@ val dialogueRuntimeRepository =
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
 
 repositories.exclusiveContent {
