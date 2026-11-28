@@ -10,39 +10,21 @@ permissions:
   packages: read
 
 jobs:
-  package-file-inventory:
+  package-file-head:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Inspect the fixed Minestom version file inventory
+      - name: Audit the two fixed Minestom artifact HEAD responses
         shell: python
         env:
+          MAVEN_USERNAME: ${{ secrets.PACKAGES_TOKEN != '' && 'grounds-bot' || github.actor }}
           MAVEN_CREDENTIAL: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          import json
+          import base64
           import os
           import urllib.error
           import urllib.request
-
-
-          QUERY = """query MinestomPackageFileInventory {
-            repository(owner: "groundsgg", name: "minestom") {
-              packages(first: 5, names: ["net.minestom.minestom"], packageType: MAVEN) {
-                nodes {
-                  name
-                  version(version: "2026.11.08-26.3-grounds") {
-                    version
-                    files(first: 100) {
-                      totalCount
-                      pageInfo { hasNextPage }
-                      nodes { name size }
-                    }
-                  }
-                }
-              }
-            }
-          }"""
 
 
           class NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -50,157 +32,52 @@ jobs:
                   return None
 
 
-          def inspect(opener, token):
-              result = {"status": "unavailable"}
+          def inspect(opener, username, token, url):
               try:
+                  authorization = base64.b64encode((username + ":" + token).encode("utf-8")).decode("ascii")
                   request = urllib.request.Request(
-                      "https://api.github.com/graphql",
-                      data=json.dumps({"query": QUERY}).encode("utf-8"),
+                      url,
                       headers={
-                          "Authorization": "Bearer " + token,
-                          "Accept": "application/vnd.github+json",
-                          "Content-Type": "application/json",
-                          "User-Agent": "grounds-package-file-inventory",
+                          "Authorization": "Basic " + authorization,
+                          "User-Agent": "grounds-maven-artifact-head-audit",
                       },
-                      method="POST",
+                      method="HEAD",
                   )
                   try:
-                      response = opener.open(request, timeout=10)
+                      response = opener.open(request, timeout=6)
                   except urllib.error.HTTPError as error:
                       response = error
                   with response:
                       status = response.code
-                      if type(status) is not int or not 100 <= status <= 599:
-                          return result
-                      result["status"] = status
-                      if status != 200:
-                          return result
-                      body = response.read(262145)
-                      result["bodyAccepted"] = len(body) <= 262144
-                      if not result["bodyAccepted"]:
-                          return result
-                      data = json.loads(body)
-                      result["responseValid"] = isinstance(data, dict)
-                      if not result["responseValid"]:
-                          return result
-                      errors = data.get("errors", [])
-                      result["responseValid"] = isinstance(errors, list)
-                      if not result["responseValid"]:
-                          return result
-                      result["queryErrors"] = bool(errors)
-                      if result["queryErrors"]:
-                          return result
-                      payload = data.get("data")
-                      result["dataAvailable"] = isinstance(payload, dict)
-                      if not result["dataAvailable"]:
-                          return result
-                      repository = payload.get("repository")
-                      result["repositoryAvailable"] = isinstance(repository, dict)
-                      if not result["repositoryAvailable"]:
-                          return result
-                      packages = repository.get("packages")
-                      result["packageConnectionAvailable"] = isinstance(packages, dict)
-                      if not result["packageConnectionAvailable"]:
-                          return result
-                      nodes = packages.get("nodes")
-                      result["packageAvailable"] = (
-                          isinstance(nodes, list)
-                          and len(nodes) == 1
-                          and isinstance(nodes[0], dict)
-                          and nodes[0].get("name") == "net.minestom.minestom"
-                      )
-                      if not result["packageAvailable"]:
-                          return result
-                      version = nodes[0].get("version")
-                      result["versionAvailable"] = (
-                          isinstance(version, dict)
-                          and version.get("version") == "2026.11.08-26.3-grounds"
-                      )
-                      if not result["versionAvailable"]:
-                          return result
-                      files = version.get("files")
-                      result["fileListAvailable"] = isinstance(files, dict)
-                      if not result["fileListAvailable"]:
-                          return result
-                      page = files.get("pageInfo")
-                      result["paginationAvailable"] = (
-                          isinstance(page, dict) and type(page.get("hasNextPage")) is bool
-                      )
-                      if not result["paginationAvailable"]:
-                          return result
-                      result["paginationComplete"] = not page["hasNextPage"]
-                      if not result["paginationComplete"]:
-                          return result
-                      count = files.get("totalCount")
-                      entries = files.get("nodes")
-                      result["fileListValid"] = (
-                          type(count) is int
-                          and 0 <= count <= 100
-                          and isinstance(entries, list)
-                          and len(entries) == count
-                          and all(
-                              isinstance(entry, dict)
-                              and isinstance(entry.get("name"), str)
-                              and bool(entry["name"])
-                              and (
-                                  entry.get("size") is None
-                                  or (type(entry["size"]) is int and entry["size"] >= 0)
-                              )
-                              for entry in entries
-                          )
-                      )
-                      if not result["fileListValid"]:
-                          return result
-                      names = {entry["name"] for entry in entries}
-                      result["fileListValid"] = len(names) == count
-                      if not result["fileListValid"]:
-                          return result
-                      basenames = {name.replace("\\", "/").rsplit("/", 1)[-1] for name in names}
-                      stem = "minestom-2026.11.08-26.3-grounds"
-                      known_files = {
-                          stem + suffix
-                          for suffix in (".pom", ".jar", ".module", "-sources.jar", "-javadoc.jar")
-                      }
-                      known_files.add("maven-metadata.xml")
-                      known_files.update({name + ".asc" for name in tuple(known_files)})
-                      known_files.update(
-                          name + checksum
-                          for name in tuple(known_files)
-                          for checksum in (".md5", ".sha1", ".sha256", ".sha512")
-                      )
-                      result["fileNamesRecognized"] = (
-                          len(basenames) == count
-                          and all(":" not in name for name in names)
-                          and basenames <= known_files
-                      )
-                      if not result["fileNamesRecognized"]:
-                          return result
-                      result["fileCount"] = count
-                      result["pomPresent"] = "minestom-2026.11.08-26.3-grounds.pom" in basenames
-                      result["jarPresent"] = "minestom-2026.11.08-26.3-grounds.jar" in basenames
+                      if type(status) is int and 100 <= status <= 599:
+                          return status
               except Exception:
-                  # Never expose response content, credentials, or exception details.
+                  # Never expose credentials, response content, headers, or exception details.
                   pass
-              return result
+              return "unavailable"
 
 
           def main():
+              username = os.environ.get("MAVEN_USERNAME", "")
               token = os.environ.get("MAVEN_CREDENTIAL", "")
-              if token:
-                  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
-                  result = inspect(opener, token)
-              else:
-                  result = {"status": "unavailable"}
-              fields = (
-                  "bodyAccepted", "responseValid", "queryErrors", "dataAvailable",
-                  "repositoryAvailable", "packageConnectionAvailable", "packageAvailable",
-                  "versionAvailable", "fileListAvailable", "paginationAvailable",
-                  "paginationComplete", "fileListValid", "fileNamesRecognized",
-                  "fileCount", "pomPresent", "jarPresent",
+              opener = (
+                  urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
+                  if username and token
+                  else None
               )
-              values = ["resource=minestom-files", "status=" + str(result["status"])]
-              values.extend(key + "=" + str(result[key]).lower() for key in fields if key in result)
-              print("Package file inventory check completed (" + ", ".join(values) + ")")
+              targets = (
+                  (
+                      "minestom-pom",
+                      "https://maven.pkg.github.com/groundsgg/minestom/net/minestom/minestom/2026.11.08-26.3-grounds/minestom-2026.11.08-26.3-grounds.pom",
+                  ),
+                  (
+                      "minestom-jar",
+                      "https://maven.pkg.github.com/groundsgg/minestom/net/minestom/minestom/2026.11.08-26.3-grounds/minestom-2026.11.08-26.3-grounds.jar",
+                  ),
+              )
+              for resource, url in targets:
+                  status = inspect(opener, username, token, url) if opener is not None else "unavailable"
+                  print("Maven artifact HEAD audit completed (resource=" + resource + ", status=" + str(status) + ")")
 
 
           if __name__ == "__main__":
