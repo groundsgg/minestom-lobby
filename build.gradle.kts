@@ -225,10 +225,10 @@ dependencies {
     // platform carries an upstream 26.3 release. Keep in step with grounds-vanilla's 26.3 line,
     // which is built on this exact version.
     implementation("net.minestom:minestom:2026.11.08-26.3-grounds")
-    implementation("gg.grounds:plugin-agones-minestom:3.2.0")
+    implementation("gg.grounds:plugin-agones-minestom:3.4.0")
     implementation("io.nats:jnats")
-    implementation("gg.grounds:plugin-permissions-minestom:1.6.1")
-    implementation("gg.grounds:plugin-permissions-common:1.6.1")
+    implementation("gg.grounds:plugin-permissions-minestom:1.7.0")
+    implementation("gg.grounds:plugin-permissions-common:1.7.0")
     // What players do on this server: arrivals, deaths, chat volume, commands. A library, not a
     // provider — unlike the modules around it nothing discovers it, so AnalyticsModule calls it.
     implementation("gg.grounds:plugin-analytics-minestom:0.2.0")
@@ -238,10 +238,10 @@ dependencies {
     // 0.2.0 is also the first version with the shared chat line, so a message looks the same
     // whether it crossed the proxy or was broadcast inside this lobby.
     // 2.6.0 applies sender permissions to chat formatting and emoji aliases.
-    implementation("gg.grounds:plugin-chat-minestom:2.23.0")
+    implementation("gg.grounds:plugin-chat-minestom:2.23.1")
     // Shared Mini-CD context and message-level colours for every loaded module.
-    implementation("gg.grounds:library-i18n:0.5.0")
-    implementation("gg.grounds:plugin-notifications-minestom:0.6.0")
+    implementation("gg.grounds:library-i18n:0.6.0")
+    implementation("gg.grounds:plugin-notifications-minestom:0.6.1")
     // Simple Voice Chat for players with the client mod. Selected in LobbyServer only when the
     // chart's voice block sets VOICE_HOST; without it the provider stays out.
     implementation("gg.grounds:plugin-voice-minestom:1.4.2")
@@ -253,11 +253,12 @@ dependencies {
     // so they render as a chest for a Java player and as a native form for a Bedrock one.
     // Before that a Bedrock player reached the lobby and found missing-glyph text where
     // the menu should be — which made this the one dependency a Bedrock rollout waits on.
-    implementation("gg.grounds:plugin-lobby-minestom:2.26.0")
+    implementation("gg.grounds:plugin-lobby-minestom:2.26.1")
+    implementation("gg.grounds:plugin-coins-common:0.3.2")
     // `/settings` (and a bare `/region`) on this lobby, the same menu every server shows.
     // Selected unconditionally in LobbyServer; since plugin-lobby 2.20.0 the lobby has no menu
     // of its own.
-    implementation("gg.grounds:plugin-player-minestom:1.10.1")
+    implementation("gg.grounds:plugin-player-minestom:1.11.0")
     implementation("gg.grounds:library-minigame-api-minestom:0.6.0")
     // Reads the map's map.json sidecar (the spawn). Minestom pulls gson in transitively;
     // declare it because we use it directly.
