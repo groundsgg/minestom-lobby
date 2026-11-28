@@ -14,8 +14,6 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      GRADLE_USER_HOME: ${{ runner.temp }}/grounds-cold-gradle
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,6 +22,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+      - name: Select a fresh Gradle user home
+        shell: bash
+        run: printf 'GRADLE_USER_HOME=%s/grounds-cold-gradle\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Configure normal Maven credentials
         env:
           MAVEN_USERNAME: ${{ secrets.PACKAGES_TOKEN != '' && 'grounds-bot' || github.actor }}
