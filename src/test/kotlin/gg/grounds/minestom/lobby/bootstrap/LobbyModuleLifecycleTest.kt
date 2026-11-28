@@ -120,6 +120,40 @@ class LobbyModuleLifecycleTest {
     }
 
     @Test
+    fun `enabled demo pack validation precedes world creation and unused configured content`() {
+        var worlds = 0
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration =
+                    LobbyConfiguration.capture(
+                        mapOf(
+                            "GROUNDS_NPC_DEMO_ENABLED" to "true",
+                            "GROUNDS_PERMISSION_ENVIRONMENT" to "stage",
+                            "GROUNDS_NPC_CONTENT" to "",
+                        ),
+                        null,
+                    ),
+                createWorld = {
+                    worlds++
+                    world()
+                },
+            )
+        try {
+            val failure =
+                assertThrows(IllegalArgumentException::class.java) {
+                    module.install(SceneContext())
+                }
+            assertEquals("NPC demo addon digest missing", failure.message)
+            assertEquals(0, worlds)
+            assertNull(MinecraftServer.getCommandManager().getCommand("spawn"))
+            assertNull(MinecraftServer.getCommandManager().getCommand("npctest"))
+        } finally {
+            module.stop()
+        }
+    }
+
+    @Test
     fun `partial authored Story failure precedes invalid configured content and cleans the world`() {
         Files.createDirectories(root.resolve("texts"))
         Files.writeString(root.resolve("texts/en.json"), "{}")
