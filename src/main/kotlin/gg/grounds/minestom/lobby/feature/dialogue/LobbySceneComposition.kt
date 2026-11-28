@@ -2,7 +2,6 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.LobbyQueueService
-import gg.grounds.minestom.lobby.development.withStageDialoguePreview
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.runtimeRequest
 import gg.grounds.modules.ServiceRegistry
@@ -22,10 +21,8 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             prepared: PreparedLobbyScene,
             instance: Instance,
             services: ServiceRegistry,
-            stagePreview: Boolean = false,
             admission: LobbyDialogueAdmission = LobbyDialogueAdmission(false),
-        ): LobbySceneComposition =
-            prepare(prepared, instance, services, stagePreview, admission, null)
+        ): LobbySceneComposition = prepare(prepared, instance, services, admission, null)
 
         /** Creates the actual owner once, with proofs from these exact installed providers. */
         fun createAuthored(
@@ -83,25 +80,22 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             services: ServiceRegistry,
             contract: LobbyDialogueHostContract,
         ): LobbySceneComposition =
-            prepare(prepared, instance, services, false, LobbyDialogueAdmission(true), contract)
+            prepare(prepared, instance, services, LobbyDialogueAdmission(true), contract)
 
         private fun prepare(
             prepared: PreparedLobbyScene,
             instance: Instance,
             services: ServiceRegistry,
-            stagePreview: Boolean,
             admission: LobbyDialogueAdmission,
             metadataContract: LobbyDialogueHostContract?,
         ): LobbySceneComposition {
-            val selected =
-                if (stagePreview) prepared.withStageDialoguePreview().prepared else prepared
-            val bindings = selected.dialogueBindings(metadataContract)
+            val bindings = prepared.dialogueBindings(metadataContract)
             val owner =
                 if (bindings.isEmpty()) null
                 else
                     LobbyDialogues(
                         instance,
-                        selected.identity,
+                        prepared.identity,
                         bindings,
                         services.get<LobbyNavigatorService>(),
                         services.get<LobbyQueueService>(),
@@ -110,7 +104,7 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                     )
             try {
                 val labeled =
-                    if (owner == null) selected else selected.withDialogueLabels(owner, bindings)
+                    if (owner == null) prepared else prepared.withDialogueLabels(owner, bindings)
                 return LobbySceneComposition(
                     labeled.runtimeRequest(instance, services, owner),
                     owner,

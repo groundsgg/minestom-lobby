@@ -393,7 +393,43 @@ class LobbyModuleLifecycleTest {
     @Test
     fun `terrain preparation failure leaves no registered world or admission listener`() {
         val fixture = scene()
-        writeScene(fixture.with(elements = fixture.elements.filterIsInstance<Prop>()))
+        val npc = fixture.elements.filterIsInstance<Npc>().single()
+        val dialogue =
+            npc.with(
+                bindings =
+                    listOf(
+                        TriggerBinding(
+                            SceneTrigger.RIGHT_CLICK,
+                            listOf(HandCondition(SceneHand.MAIN)),
+                            0,
+                            0,
+                            listOf(
+                                ApplicationAction(
+                                    LobbySceneCatalogs.START_DIALOGUE,
+                                    mapOf(
+                                        LobbySceneCatalogs.DIALOGUE_ID to
+                                            StringArgument(StageLobbyDialogue.DIALOGUE_ID),
+                                        LobbySceneCatalogs.SPEAKER to
+                                            StringArgument(StageLobbyDialogue.SPEAKER_ROLE),
+                                    ),
+                                )
+                            ),
+                        )
+                    )
+            )
+        writeScene(
+            fixture.with(
+                catalogs =
+                    fixture.catalogs.copy(
+                        actions =
+                            CatalogReference(
+                                LobbySceneCatalogs.DIALOGUE.id,
+                                LobbySceneCatalogs.DIALOGUE.version,
+                            )
+                    ),
+                elements = listOf(dialogue),
+            )
+        )
         val created = world()
         created.instance.setChunkLoader(
             object : net.minestom.server.instance.ChunkLoader {
@@ -408,6 +444,7 @@ class LobbyModuleLifecycleTest {
             }
         )
         val context = SceneContext()
+        val before = MinecraftServer.getGlobalEventHandler().children.toSet()
         val module =
             LobbyModule(
                 fatalStop = {},
@@ -418,6 +455,7 @@ class LobbyModuleLifecycleTest {
             assertThrows(Exception::class.java) { module.install(context) }
             assertFalse(MinecraftServer.getInstanceManager().instances.contains(created.instance))
             assertTrue(context.nodes.isEmpty())
+            assertEquals(before, MinecraftServer.getGlobalEventHandler().children.toSet())
             assertNull(MinecraftServer.getCommandManager().getCommand("spawn"))
         } finally {
             module.stop()
