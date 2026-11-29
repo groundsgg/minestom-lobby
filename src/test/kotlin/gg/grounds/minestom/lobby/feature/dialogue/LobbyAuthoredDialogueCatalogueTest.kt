@@ -455,6 +455,23 @@ class LobbyAuthoredDialogueCatalogueTest {
                         }
                     )
                 }
+                // Completion is queued before replacement: delivery must recheck the old record.
+                val queued = fixture.player(net.minestom.server.coordinate.Pos(0.0, 0.0, 2.0))
+                owner.start(context(queued), id, "guide")
+                ticks(fixture)
+                pending.last().complete(true)
+                val replacement =
+                    fixture.player(net.minestom.server.coordinate.Pos(0.0, 0.0, 2.0), queued.uuid)
+                owner.start(context(replacement), id, "guide")
+                queued.connection.packets.clear()
+                ticks(fixture)
+                assertFalse(
+                    messages(queued).any { it.contains("ACCEPTED") || it.contains("UNAVAILABLE") }
+                )
+                assertFalse(messages(replacement).any { it.contains("ACCEPTED") })
+                pending.last().complete(true)
+                ticks(fixture)
+                assertTrue(messages(replacement).any { it.contains("ACCEPTED") })
             } finally {
                 drain(owner, fixture)
             }
@@ -598,6 +615,8 @@ class LobbyAuthoredDialogueCatalogueTest {
                     locale = { language },
                     observeLocale = { _, callback ->
                         refresh = callback
+                        // No callback: subscribe then re-read must catch this preference change.
+                        language = "es-mx"
                         AutoCloseable { refresh = null }
                     },
                     authoredContract = candidate.contract,
@@ -620,7 +639,7 @@ class LobbyAuthoredDialogueCatalogueTest {
             try {
                 owner.start(context, id, "guide")
                 ticks(fixture)
-                assertTrue(messages(player).any { it.contains("Bonjour Québec") })
+                assertTrue(messages(player).any { it.contains("Hola México") })
                 language = "es-mx"
                 refresh!!.run()
                 ticks(fixture)
