@@ -12,14 +12,26 @@ import net.minestom.server.instance.block.Block
 internal object NeutralLobbyWorldFixture {
     val spawn = Pos(8.5, 65.0, 8.5)
 
-    fun reserveOutput(output: Path): Path {
+    fun generate(output: Path): Path {
+        // Every caller reserves before initializing Minestom or opening an Anvil loader.
+        val target = reserveOutput(output)
+        MinecraftServer.init()
+        try {
+            write(target)
+        } finally {
+            MinecraftServer.stopCleanly()
+        }
+        return target
+    }
+
+    private fun reserveOutput(output: Path): Path {
         val target = output.toAbsolutePath().normalize()
         Files.createDirectories(target.parent)
         // Atomic create also rejects files and dangling/live symlinks; never replace output.
         return Files.createDirectory(target)
     }
 
-    fun generate(target: Path) {
+    private fun write(target: Path) {
         val manager = MinecraftServer.getInstanceManager()
         val instance = manager.createInstanceContainer(AnvilLoader(target))
         try {
@@ -61,13 +73,6 @@ internal object NeutralLobbyWorldFixture {
 
 fun main(arguments: Array<String>) {
     require(arguments.size == 1) { "Provide one new output directory" }
-    // Reserve before initializing Minestom so refusal cannot touch a selected existing world.
-    val output = NeutralLobbyWorldFixture.reserveOutput(Path.of(arguments.single()))
-    MinecraftServer.init()
-    try {
-        NeutralLobbyWorldFixture.generate(output)
-        println("Neutral fixture generated and reopened successfully (output=$output)")
-    } finally {
-        MinecraftServer.stopCleanly()
-    }
+    val output = NeutralLobbyWorldFixture.generate(Path.of(arguments.single()))
+    println("Neutral fixture generated and reopened successfully (output=$output)")
 }
