@@ -17,7 +17,7 @@ permissions:
 jobs:
   reusable:
     uses: >-
-      groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@346475e0747132ea9b9b83e6fe41a4c705a821dd
+      groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@b839e771945a0d9fbd419d84e0c99900e4b47708
     with:
       packages-username: grounds-bot
     secrets:
