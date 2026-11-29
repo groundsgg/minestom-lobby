@@ -1,14 +1,12 @@
 package gg.grounds.minestom.lobby
 
 import gg.grounds.GameServerRetirement
-import gg.grounds.minestom.lobby.scene.LobbyDialogues
+import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
+import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
+import gg.grounds.minestom.lobby.scene.*
 import gg.grounds.minestom.lobby.scene.LobbySceneHost
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
-import gg.grounds.minestom.lobby.scene.dialogueBindings
-import gg.grounds.minestom.lobby.scene.runtimeRequest
 import gg.grounds.minestom.lobby.scene.stageDialoguePreviewEnabled
-import gg.grounds.minestom.lobby.scene.withDialogueLabels
-import gg.grounds.minestom.lobby.scene.withStageDialoguePreview
 import gg.grounds.modules.get
 import gg.grounds.permissions.Permissions
 import gg.grounds.runtime.GroundsModule
@@ -17,11 +15,9 @@ import gg.grounds.scene.minestom.SceneRuntimeCreationResult
 import gg.grounds.scene.minestom.SceneRuntimeFactory
 import gg.grounds.scene.minestom.SceneRuntimeRequest
 import io.micrometer.core.instrument.MeterRegistry
-import io.nats.client.Connection
 import io.nats.client.Nats
 import io.nats.client.Options
 import java.util.concurrent.CompletionStage
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import net.minestom.server.MinecraftServer
 import net.minestom.server.event.Event
@@ -44,7 +40,7 @@ internal class LobbyModule(
     private var sceneHost: LobbySceneHost? = null
     private var world: LobbyMap? = null
     private var lodPilot: AutoCloseable? = null
-    private var pinEvents: Connection? = null
+    private var pinWatcher: LobbyPinWatcher? = null
     private var demoAccess: StageNpcDemoAccess? = null
     private var demoCommand: StageNpcDemoCommand? = null
     private var nativeSolidPocs = emptyList<gg.grounds.minestom.lobby.scene.NativeSolidPoc>()
@@ -61,11 +57,34 @@ internal class LobbyModule(
         val created = createWorld()
         world = created
         val (instanceContainer, spawn, loaded) = created
+        val admission =
+            gg.grounds.minestom.lobby.scene.LobbyDialogueAdmission(
+                "GROUNDS_DIALOGUE_DISTRIBUTION" in lodEnvironment ||
+                    "GROUNDS_DIALOGUE_BINDING_SHA256" in lodEnvironment
+            )
+        var composition: gg.grounds.minestom.lobby.scene.LobbySceneComposition? = null
         var stageDialogue: LobbyDialogues? = null
         val prepared =
             try {
+                val authoredInputs =
+                    LobbyAuthoredDialogueInputs.read(loaded.root.toAbsolutePath().normalize())
+                val operatorPreparation = LobbyDialogueRuntimeVerification.prepare(lodEnvironment)
+                val catalogue =
+                    LobbyAuthoredDialogueCatalogue.load(
+                        authoredInputs,
+                        operatorPreparation as? LobbyDialogueRuntimeVerification.Prepared,
+                    )
+                val candidate = (catalogue as? LobbyAuthoredDialogueCatalogue.Present)?.candidate
+                require(candidate == null || (!dialoguePreview && !nativeSolidEnabled)) {
+                    "Authored Story cannot use a transformed scene"
+                }
                 LobbySceneLoader()
                     .load(loaded)
+                    .also {
+                        require(candidate == null || it != null) {
+                            "Authored Story requires a scene"
+                        }
+                    }
                     ?.let { prepared ->
                         if (nativeSolidEnabled)
                             prepared.copy(
@@ -78,36 +97,86 @@ internal class LobbyModule(
                     }
                     .also { if (demoEnabled) requireStageNpcDemoMap(loaded.source, it?.scene) }
                     ?.let { prepared ->
-                        val preview =
-                            if (dialoguePreview) prepared.withStageDialoguePreview() else null
-                        val selected = preview?.prepared ?: prepared
-                        val bindings = selected.dialogueBindings()
-                        val starter =
-                            if (bindings.isEmpty()) null
-                            else
-                                LobbyDialogues(
+                        val composed =
+                            if (candidate != null)
+                                LobbySceneComposition.createAuthored(
+                                    prepared,
                                     instanceContainer,
-                                    selected.identity,
-                                    bindings,
-                                    ctx.services.get<gg.grounds.lobby.LobbyNavigatorService>(),
-                                    ctx.services.get<gg.grounds.lobby.LobbyQueueService>(),
+                                    ctx.services,
+                                    candidate,
+                                    admission,
                                 )
-                        stageDialogue = starter
+                            else
+                                gg.grounds.minestom.lobby.scene.LobbySceneComposition.create(
+                                    prepared,
+                                    instanceContainer,
+                                    ctx.services,
+                                    dialoguePreview,
+                                    admission,
+                                )
+                        composition = composed
+                        stageDialogue = composed.dialogues
+                        composed.request
+                    }
+                    .also {
+                        candidate?.requireUnchanged()
+                        val decision =
+                            if (operatorPreparation is LobbyDialogueRuntimeVerification.Prepared)
+                                LobbyDialogueRuntimeVerification.verify(
+                                    operatorPreparation,
+                                    loaded.root.resolve("scene.json"),
+                                    composition,
+                                    dialoguePreview || nativeSolidEnabled,
+                                )
+                            else
+                                when (operatorPreparation) {
+                                    is LobbyDialogueRuntimeVerification.Denied ->
+                                        LobbyDialogueRuntimeVerification.Denied(
+                                            operatorPreparation.code
+                                        )
+                                    else -> LobbyDialogueRuntimeVerification.Unconfigured
+                                }
+                        require(
+                            candidate == null ||
+                                decision is LobbyDialogueRuntimeVerification.Admitted
+                        ) {
+                            "Authored Story runtime admission denied: $decision"
+                        }
+                        candidate?.requireUnchanged()
+                        admission.complete(decision)
+                        when (decision) {
+                            is gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification.Denied ->
+                                logger.warn(
+                                    "Dialogue startup denied (sceneId={}, mapVersion={}, reason={})",
+                                    it?.identity?.sceneId?.value ?: "absent",
+                                    it?.identity?.mapVersion ?: "absent",
+                                    decision.code,
+                                )
+                            is gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification.Admitted ->
+                                logger.info(
+                                    "Dialogue startup admitted (sceneId={}, mapVersion={}, buildGeneration={})",
+                                    it?.identity?.sceneId?.value,
+                                    it?.identity?.mapVersion,
+                                    decision.buildGeneration,
+                                )
+                            gg.grounds.minestom.lobby.scene.LobbyDialogueRuntimeVerification
+                                .Unconfigured -> Unit
+                        }
                         if (
-                            bindings.any {
-                                it.dialogue ==
-                                    gg.grounds.minestom.lobby.scene.LobbyGuideContent.DIALOGUE_ID
-                            }
+                            admission.allowed &&
+                                composition
+                                    ?.registrations
+                                    ?.containsKey(
+                                        gg.grounds.minestom.lobby.scene.LobbyGuideContent
+                                            .DIALOGUE_ID
+                                    ) == true
                         )
                             logger.info(
                                 "Prepared lobby guide successfully (sceneId={}, mapVersion={}, elementId={})",
-                                selected.identity.sceneId.value,
-                                selected.identity.mapVersion,
+                                composition.request.identity.sceneId.value,
+                                composition.request.identity.mapVersion,
                                 "spawn-guide",
                             )
-                        (if (starter == null) selected
-                            else selected.withDialogueLabels(starter, bindings))
-                            .runtimeRequest(instanceContainer, ctx.services, starter)
                     }
                     .also { request ->
                         val started = System.nanoTime()
@@ -165,7 +234,7 @@ internal class LobbyModule(
                 prepared.assets.version,
                 prepared.actions.version,
             )
-        if (preparedDialogue != null && prepared != null)
+        if (admission.allowed && preparedDialogue != null && prepared != null)
             logger.info(
                 "Prepared lobby dialogues successfully (sceneId={}, mapVersion={})",
                 prepared.identity.sceneId.value,
@@ -269,35 +338,45 @@ internal class LobbyModule(
         val source = loaded.source as? LobbyMapSource.Published ?: return
         val natsUrl = System.getenv("NATS_URL")
         if (natsUrl.isNullOrBlank()) {
-            logger.info("NATS_URL is unset; this lobby keeps its map until restarted")
+            logger.info(
+                "Lobby map pin watcher disabled (map={}, reason=nats_unset)",
+                source.address,
+            )
             return
         }
         val distribution = MapDistribution()
-        val repin =
-            LobbyRepin(
-                source,
+        pinWatcher =
+            LobbyPinWatcher.start(
+                source = source,
+                subject = "maps.pins.${distribution.environment}",
                 pinnedOnCdn = { distribution.pinnedDigest(source.address) },
                 // Looked up when needed: the Agones module may install after this one.
                 retire = {
                     ctx.services.get<GameServerRetirement>()?.retire()
-                        ?: logger.warn("Lobby map re-pinned, but nothing here can retire it")
+                        ?: logger.warn(
+                            "Lobby map retirement unavailable (map={}, reason=service_missing)",
+                            source.address,
+                        )
                 },
-                scheduler =
-                    Executors.newSingleThreadScheduledExecutor { task ->
-                        Thread(task, "grounds-lobby-repin").apply { isDaemon = true }
-                    },
+                connect = {
+                    Nats.connectReconnectOnConnect(
+                        Options.Builder().server(natsUrl).connectionName("lobby-pins").build()
+                    )
+                },
             )
-        val connection =
-            Nats.connectReconnectOnConnect(
-                Options.Builder().server(natsUrl).connectionName("lobby-pins").build()
-            )
-        connection
-            .createDispatcher { repin.onPinFile(it.data.decodeToString()) }
-            .subscribe("maps.pins.${distribution.environment}")
-        pinEvents = connection
     }
 
     override fun stop() {
+        val watcher = pinWatcher
+        pinWatcher = null
+        runCatching { watcher?.close() }
+            .onFailure { failure ->
+                logger.warn(
+                    "Lobby map pin watcher cleanup failed (module={}, reason={})",
+                    id,
+                    failure.javaClass.simpleName,
+                )
+            }
         runCatching { lodPilot?.close() }.onFailure { logger.warn("LOD pilot shutdown failed") }
         lodPilot = null
         nativeSolidPocs.forEach { it.close() }
@@ -306,8 +385,6 @@ internal class LobbyModule(
         demoCommand = null
         demoAccess?.close()
         demoAccess = null
-        pinEvents?.close()
-        pinEvents = null
         // Close the admission gate first, even if an event already captured our listener node.
         val cleanup = sceneHost?.closeAsync()?.toCompletableFuture()
         eventNode?.let(MinecraftServer.getGlobalEventHandler()::removeChild)

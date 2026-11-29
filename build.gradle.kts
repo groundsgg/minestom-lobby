@@ -55,6 +55,37 @@ tasks.register<JavaExec>("migrateQueueNpcScene") {
     }
 }
 
+// Each standard SDK project is one reproducible resource; Gradle tracks added/deleted files.
+val dialogueContentResources = layout.buildDirectory.dir("generated/resources/dialogue-content")
+val bundledDialogueProjects =
+    listOf("LobbyGuide" to "lobby-guide", "StageMechanic" to "stage-mechanic")
+val packageDialogueContent =
+    bundledDialogueProjects.map { (taskName, projectName) ->
+        val source = layout.projectDirectory.dir("dialogue-content/$projectName")
+        require(source.asFile.isDirectory) {
+            "Missing bundled dialogue project: dialogue-content/$projectName"
+        }
+        tasks.register<Zip>("package${taskName}Dialogue") {
+            from(source) {
+                include("dialogues/**/*.json", "texts/**/*.json", "context/host-catalog.json")
+            }
+            archiveFileName.set("$projectName.zip")
+            destinationDirectory.set(
+                dialogueContentResources.map {
+                    it.dir("gg/grounds/minestom/lobby/dialogue-content")
+                }
+            )
+            isPreserveFileTimestamps = false
+            isReproducibleFileOrder = true
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            includeEmptyDirs = false
+        }
+    }
+
+sourceSets.main { resources.srcDir(dialogueContentResources) }
+
+tasks.processResources { dependsOn(packageDialogueContent) }
+
 val sceneVersion = providers.gradleProperty("sceneVersion").orElse("1.0.1")
 val npcVersion = providers.gradleProperty("npcVersion").orElse("2.0.0")
 val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("1.8.0")
@@ -167,6 +198,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
         content { includeGroup("net.minestom") }
     }
     maven {
@@ -175,6 +207,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
     maven {
         url = uri("https://maven.pkg.github.com/groundsgg/plugin-lobby")
@@ -182,6 +215,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
     maven {
         url = uri("https://maven.pkg.github.com/groundsgg/*")
@@ -189,6 +223,7 @@ repositories {
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
 }
 
@@ -213,6 +248,7 @@ dependencies {
     implementation("gg.grounds:scene-npc-minestom:${sceneVersion.get()}")
     implementation("gg.grounds:scene-interaction:${sceneVersion.get()}")
     implementation("gg.grounds:dialogue-minestom:${dialogueVersion.get()}")
+    implementation("gg.grounds:dialogue-json:${dialogueVersion.get()}")
     val dialogueAssetsJar = providers.gradleProperty("dialogueAssetsJar").orNull
     if (dialogueAssetsJar != null) implementation(files(dialogueAssetsJar))
     else implementation("gg.grounds:resourcepacks-dialogue-runtime:0.0.0-edge.73.gcd709cad243b")
@@ -269,7 +305,7 @@ dependencies {
     implementation("org.slf4j:slf4j-api")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("gg.grounds:library-jvm-modules-module-core:0.1.0")
+    implementation("gg.grounds:library-jvm-modules-module-core:0.1.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     runtimeOnly("org.slf4j:slf4j-simple")
@@ -312,12 +348,14 @@ val dialogueArtifacts =
                 username = providers.gradleProperty("github.user").get()
                 password = providers.gradleProperty("github.token").get()
             }
+            authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
         }
     }
 
 repositories.exclusiveContent {
     forRepositories(dialogueArtifacts)
     filter {
+        includeModule("gg.grounds", "dialogue-json")
         includeModule("gg.grounds", "dialogue-core")
         includeModule("gg.grounds", "dialogue-presentation")
         includeModule("gg.grounds", "dialogue-minestom")
@@ -330,6 +368,7 @@ val dialogueRuntimeRepository =
             username = providers.gradleProperty("github.user").get()
             password = providers.gradleProperty("github.token").get()
         }
+        authentication { create<org.gradle.authentication.http.BasicAuthentication>("basic") }
     }
 
 repositories.exclusiveContent {

@@ -8,6 +8,7 @@ WORKDIR /workspace
 COPY gradle/ gradle/
 COPY gradlew build.gradle.kts settings.gradle.kts .release-please-manifest.json ./
 COPY src/ src/
+COPY dialogue-content/ dialogue-content/
 
 # Use locked caches to avoid corruption on parallel builds
 RUN --mount=type=cache,target=/root/.gradle/caches,sharing=locked \
