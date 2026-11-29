@@ -2,7 +2,6 @@ package gg.grounds.minestom.lobby.feature.guide.speech
 
 import gg.grounds.npc.minestom.presentation.*
 import gg.grounds.npc.minestom.spi.NpcPublicationGuard
-import kotlin.math.sin
 
 internal enum class GuideSpeechMood {
     GREETING,
@@ -20,10 +19,10 @@ internal data class GuideVoice(
 internal class GuideSpeechOutput(
     private val valid: () -> Boolean,
     private val reducedMotion: () -> Boolean,
-    private val prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
+    prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
     play: (GuideVoice) -> Unit,
     silence: (String) -> Unit,
-    private val clock: () -> Long = System::nanoTime,
+    clock: () -> Long = System::nanoTime,
     private val randomInt: (IntRange) -> Int = { it.random() },
     voiceRandomInt: (IntRange) -> Int = { it.random() },
     bank: GuideVoiceBank,
@@ -31,11 +30,8 @@ internal class GuideSpeechOutput(
     private val lock = Any()
     private var closed = false
     private var epoch = 0L
-    private var preparing: NpcPresentationStart? = null
-    private var handle: NpcPresentationHandle? = null
-    private var published: NpcPresentationHandle? = null
-    private var unavailable = false
     private val playback = GuideSpeechPlayback(play, silence, clock, voiceRandomInt, bank)
+    private val motion = GuideSpeechMotion(this, prepare, clock)
     private val speaking: Boolean
         get() = playback.speaking
 
@@ -63,95 +59,87 @@ internal class GuideSpeechOutput(
 
     private fun animate() {
         if (!speaking) {
-            optional { handle?.followSharedHeadLook() }
+            motion.followSharedHeadLook()
             return
         }
         if (reducedMotion()) {
             epoch++
-            preparing?.let { optional { it.cancel() } }
-            preparing = null
-            optional { handle?.followSharedHeadLook() }
-            optional { handle?.closeAsync() }
-            handle = null
-            published = null
+            motion.reduce()
             return
         }
-        if (handle == null && preparing == null && !unavailable) begin()
-        move()
+        motion.animate(epoch)
+        moveSpeechMotion()
     }
 
-    private fun begin() {
-        val expected = epoch
-        var preparedHandle: NpcPresentationHandle? = null
-        val guard = NpcPublicationGuard { operation ->
-            synchronized(lock) {
-                val activeLease = preparedHandle != null && published === preparedHandle
+    internal fun publishSpeechMotion(
+        preparation: GuideSpeechMotion.Preparation,
+        operation: Runnable,
+    ): Boolean =
+        synchronized(lock) {
+            val activeLease = motion.isPublished(preparation)
+            if (
+                closed ||
+                    !valid() ||
+                    reducedMotion() ||
+                    (!activeLease && (!speaking || preparation.epoch != epoch))
+            )
+                false
+            else {
+                operation.run()
+                true
+            }
+        }
+
+    internal fun completeSpeechMotionPreparation(
+        preparation: GuideSpeechMotion.Preparation,
+        start: NpcPresentationStart,
+        result: NpcPresentationResult?,
+        failure: Throwable?,
+    ) =
+        synchronized(lock) {
+            motion.clearPreparation(start)
+            val ready = (result as? NpcPresentationResult.Ready)?.handle
+            if (ready == null) {
                 if (
-                    closed ||
-                        !valid() ||
-                        reducedMotion() ||
-                        (!activeLease && (!speaking || expected != epoch))
+                    preparation.epoch == epoch &&
+                        !closed &&
+                        (failure != null || result is NpcPresentationResult.Rejected)
                 )
-                    false
-                else {
-                    operation.run()
-                    true
-                }
+                    motion.unavailable()
+            } else if (
+                closed || preparation.epoch != epoch || !speaking || !valid() || reducedMotion()
+            ) {
+                motion.closeReady(ready)
+            } else {
+                motion.publish(preparation, ready)
             }
         }
-        optional {
-            val start = prepare(guard) ?: return@optional
-            preparing = start
-            start.ready().whenComplete { result, failure ->
-                synchronized(lock) {
-                    if (preparing === start) preparing = null
-                    val ready = (result as? NpcPresentationResult.Ready)?.handle
-                    if (ready == null) {
-                        if (
-                            expected == epoch &&
-                                !closed &&
-                                (failure != null || result is NpcPresentationResult.Rejected)
-                        )
-                            unavailable = true
-                    } else if (
-                        closed || expected != epoch || !speaking || !valid() || reducedMotion()
-                    ) {
-                        optional { ready.closeAsync() }
-                    } else {
-                        preparedHandle = ready
-                        handle = ready
-                        optional {
-                            ready.publish().whenComplete { _, error ->
-                                synchronized(lock) {
-                                    if (
-                                        error != null ||
-                                            closed ||
-                                            handle !== ready ||
-                                            !speaking ||
-                                            expected != epoch ||
-                                            !valid() ||
-                                            reducedMotion()
-                                    ) {
-                                        if (handle === ready) handle = null
-                                        if (published === ready) published = null
-                                        optional { ready.closeAsync() }
-                                    } else {
-                                        published = ready
-                                        move()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 
-    private fun move() {
+    internal fun completeSpeechMotionPublication(
+        preparation: GuideSpeechMotion.Preparation,
+        ready: NpcPresentationHandle,
+        error: Throwable?,
+    ) =
+        synchronized(lock) {
+            if (
+                error != null ||
+                    closed ||
+                    !motion.owns(ready) ||
+                    !speaking ||
+                    preparation.epoch != epoch ||
+                    !valid() ||
+                    reducedMotion()
+            ) {
+                motion.rejectPublication(ready)
+            } else {
+                motion.acceptPublication(ready)
+                moveSpeechMotion()
+            }
+        }
+
+    private fun moveSpeechMotion() {
         if (!speaking || closed || !valid() || reducedMotion()) return
-        val seconds = clock() / 1_000_000_000.0
-        optional { handle?.applyHeadLook(2.0 * sin(seconds * 5.0), 1.2 * sin(seconds * 7.0)) }
+        motion.move()
     }
 
     fun stop(terminal: Boolean) =
@@ -159,38 +147,15 @@ internal class GuideSpeechOutput(
             if (closed) return@synchronized
             epoch++
             playback.stop()
-            preparing?.let { optional { it.cancel() } }
-            preparing = null
-            handle?.let { current ->
-                optional { current.followSharedHeadLook() }
-                if (terminal || published !== current) {
-                    optional { current.closeAsync() }
-                    handle = null
-                    if (published === current) published = null
-                }
-            }
-            if (terminal) {
-                handle = null
-                closed = true
-            }
+            motion.stop(terminal)
+            if (terminal) closed = true
         }
 
     fun fallback() =
         synchronized(lock) {
             stop(false)
-            optional { handle?.closeAsync() }
-            handle = null
-            published = null
-            unavailable = false
+            motion.fallback()
         }
 
     override fun close() = stop(true)
-
-    private inline fun optional(action: () -> Unit) {
-        try {
-            action()
-        } catch (_: Exception) {
-            /* Speech is optional; dialogue admission remains valid. */
-        }
-    }
 }
