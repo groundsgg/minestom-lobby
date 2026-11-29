@@ -43,7 +43,7 @@ class GuideSpeechPlanTest {
     }
 
     @Test
-    fun `all real Guide lines complete near authoritative deadline on natural frames`() {
+    fun `all real Guide lines contain complete clips on natural counted frames`() {
         val bank =
             checkNotNull(
                 GuideVoiceBank.load(StageDialogueAssets.load().entries()[GuideVoiceBank.PATH])
@@ -58,7 +58,8 @@ class GuideSpeechPlanTest {
                         "farewell" -> GuideSpeechMood.FAREWELL
                         else -> null
                     }
-                val deadline = text.codePointCount(0, text.length) * 35_000_000L
+                val count = gg.grounds.dialogue.core.text.Graphemes.split(text).size
+                val deadline = count * 35_000_000L
                 for (frame in listOf(35_000_000L, 50_000_000L)) for (phase in
                     listOf(0L, 7_000_000L, 34_000_000L)) for (seed in listOf(0, 1, 7, 42)) {
                     var now = phase + frame
@@ -78,32 +79,39 @@ class GuideSpeechPlanTest {
                             },
                             bank,
                         )
-                    output.beginSpeech(deadline, 35_000_000L, mood)
-                    val first = now
+                    output.beginSpeech(
+                        testSpeechContext(
+                            text,
+                            locale = locale,
+                            node = if (key == "welcome") "start" else key,
+                        ),
+                        mood,
+                    )
                     var previous = 0
                     while (now < deadline) {
-                        val revealed = (now / 35_000_000L).toInt().coerceAtMost(text.length - 1)
+                        val revealed = (now / 35_000_000L).toInt().coerceAtMost(count - 1)
                         if (revealed > previous) {
-                            output.reveal(text.substring(previous, revealed))
+                            output.reveal("a", revealed)
                             previous = revealed
                         }
                         now += frame
                     }
-                    val last = played.lastOrNull()
-                    val tail =
-                        if (last == null) deadline
-                        else deadline - last.first - last.second.durationNanos
-                    if (played.firstOrNull()?.first != first || tail !in 35_000_000L..100_000_000L)
+                    if (played.isEmpty())
                         failures +=
-                            "$locale.$key frame=$frame phase=$phase seed=$seed tail=$tail played=${played.map { it.second.key.substringAfterLast('/') }}"
-                    played.zipWithNext().forEach { (a, b) ->
-                        assertTrue(
-                            b.first - a.first - a.second.durationNanos in 40_000_000L..100_000_000L
-                        )
+                            "$locale.$key frame=$frame phase=$phase seed=$seed remained silent"
+                    val history = mutableListOf<String>()
+                    played.forEach { (onset, voice) ->
+                        assertTrue(onset + voice.durationNanos <= deadline - 35_000_000L)
+                        assertTrue(voice.pitch in .965f..1.035f)
+                        if (voice.key.contains("/speech/")) {
+                            assertFalse(voice.key in history.takeLast(2))
+                            history += voice.key
+                        }
                     }
-                    assertTrue(played.count { it.second.key.contains("/ending/") } <= 1)
-                    if (played.any { it.second.key.contains("/ending/") })
-                        assertTrue(played.last().second.key.contains("/ending/"))
+                    played.zipWithNext().forEach { (a, b) ->
+                        assertTrue(b.first - a.first - a.second.durationNanos >= 40_000_000L)
+                    }
+                    assertTrue(played.count { it.second.key.endsWith("/end01") } <= 1)
                     output.close()
                 }
             }
@@ -127,19 +135,19 @@ class GuideSpeechPlanTest {
                 { it.first },
                 testTimedGuideVoiceBank(),
             )
-        output.reveal("orphan callback")
+        output.reveal("orphan callback", 1)
         assertTrue(played.isEmpty())
-        output.beginSpeech(3_500_000_000L, 35_000_000L)
-        output.reveal("first")
+        output.beginSpeech(testSpeechContext("a".repeat(100), entered = now - 35_000_000L))
+        output.reveal("first", 1)
         assertEquals(1, played.size)
         now = 2_000_000_000L
-        output.reveal("delayed")
+        output.reveal("delayed", 58)
         assertEquals(1, played.size)
         output.stop(false)
-        output.reveal("stale after skip")
+        output.reveal("stale after skip", 59)
         assertEquals(1, played.size)
-        output.beginSpeech(now - 1, 35_000_000L)
-        output.reveal("already complete")
+        output.beginSpeech(testSpeechContext("a".repeat(100), entered = now - 3_500_000_001L))
+        output.reveal("already complete", 1)
         assertEquals(1, played.size)
         output.close()
     }
@@ -167,8 +175,8 @@ class GuideSpeechPlanTest {
                 GuideSpeechMood.FAREWELL,
                 GuideSpeechMood.FAREWELL,
             )) {
-            output.beginSpeech(now + 2_000_000_000L, 35_000_000L, mood)
-            output.reveal("naturally presented")
+            output.beginSpeech(testSpeechContext("a".repeat(60), entered = now - 35_000_000L), mood)
+            output.reveal("naturally presented", 1)
             output.stop(false)
             now += 3_000_000_000L
         }
@@ -214,15 +222,16 @@ class GuideSpeechPlanTest {
                         },
                         bank,
                     )
-                output.beginSpeech(deadline, 35_000_000L, mood)
+                output.beginSpeech(testSpeechContext("a".repeat(characters)), mood)
                 while (now < deadline) {
-                    output.reveal("a")
+                    output.reveal("a", (now / 35_000_000L).toInt())
                     now += 50_000_000L
                 }
                 assertEquals(1, seedDraws, "Suffix planning must retain the begin seed")
                 val last = played.last()
                 assertTrue(
-                    deadline - last.first - last.second.durationNanos in 35_000_000L..100_000_000L
+                    deadline - last.first - last.second.durationNanos >= 35_000_000L,
+                    "A counted phase must contain the complete final clip: mood=$mood seed=$seed played=$played",
                 )
                 played.zipWithNext().forEach { (a, b) ->
                     assertTrue(
@@ -294,4 +303,30 @@ internal fun testTimedGuideVoiceBank(): GuideVoiceBank {
         root.getAsJsonObject("clips").add(name, entry)
     }
     return checkNotNull(GuideVoiceBank.load(root.toString().toByteArray()))
+}
+
+/** Real SDK timing and complete grapheme counts for output ownership fixtures. */
+internal fun testSpeechContext(
+    text: String = "A".repeat(280),
+    entered: Long = 0L,
+    delay: Long = 35_000_000L,
+    locale: String = "en",
+    node: String = "explain",
+): GuideSpeechContext {
+    val total = gg.grounds.dialogue.core.text.Graphemes.split(text).size
+    return GuideSpeechContext(
+        text,
+        locale,
+        node,
+        total,
+        1,
+        gg.grounds.dialogue.core.runtime.TypingTiming(
+            java.util.UUID(0, 1),
+            1,
+            1,
+            delay,
+            entered,
+            entered + total * delay,
+        ),
+    )
 }
