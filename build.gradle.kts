@@ -35,6 +35,19 @@ tasks.register<JavaExec>("generateLobbySceneFixture") {
     }
 }
 
+tasks.register<JavaExec>("generateNeutralLobbyWorld") {
+    group = "verification"
+    description =
+        "Generate and reopen an original neutral world in a new directory; never overwrites"
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("gg.grounds.minestom.lobby.world.NeutralLobbyWorldFixtureKt")
+    workingDir = project.projectDir
+    val output =
+        providers.gradleProperty("neutralFixtureOutput").orElse("build/fixtures/neutral-lobby")
+    doFirst { args(output.get()) }
+}
+
 tasks.register<JavaExec>("migrateQueueNpcScene") {
     group = "scene"
     description =
