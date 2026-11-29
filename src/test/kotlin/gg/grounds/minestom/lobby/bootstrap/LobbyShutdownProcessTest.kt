@@ -58,6 +58,7 @@ class LobbyShutdownProcessTest {
     }
 
     private fun runProbe(argument: String): String {
+        val log = Files.createTempFile("lobby-shutdown-probe-", ".log")
         val process =
             ProcessBuilder(
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -69,17 +70,25 @@ class LobbyShutdownProcessTest {
                     argument,
                 )
                 .redirectErrorStream(true)
+                .redirectOutput(log.toFile())
                 .start()
         try {
             assertTrue(
                 process.waitFor(12, TimeUnit.SECONDS),
-                "Shutdown subprocess exceeded 12 seconds",
+                "Shutdown subprocess exceeded 12 seconds: ${Files.readString(log)}",
             )
-            val output = process.inputStream.bufferedReader().readText()
+            val output = Files.readString(log)
             assertEquals(0, process.exitValue(), output)
             return output
         } finally {
-            if (process.isAlive) process.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+            if (process.isAlive) {
+                process.destroyForcibly()
+                assertTrue(
+                    process.waitFor(5, TimeUnit.SECONDS),
+                    "Shutdown subprocess survived force kill",
+                )
+            }
+            Files.deleteIfExists(log)
         }
     }
 }
