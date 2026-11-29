@@ -5,14 +5,11 @@ import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.NpcDemoPack
 import gg.grounds.minestom.lobby.development.StageNpcDemoAccess
 import gg.grounds.minestom.lobby.development.StageNpcDemoCommand
-import gg.grounds.minestom.lobby.development.requireStageNpcDemoMap
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
-import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueCatalogue
-import gg.grounds.minestom.lobby.feature.dialogue.LobbyAuthoredDialogueInputs
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePreparation
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
-import gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
@@ -75,7 +72,6 @@ internal class LobbyModule(
     override fun install(ctx: GroundsServerContext) {
         val development = configuration.developmentSettings()
         val demoEnabled = development.npcDemoEnabled
-        val dialoguePreview = development.dialoguePreviewEnabled
         val nativeSolidEnabled = development.nativeSolidEnabled
         val content = GroundsNpcModelSource.configured(configuration.npcContent)
         val demoPack =
@@ -84,150 +80,77 @@ internal class LobbyModule(
         val created = createWorld()
         world = created
         val (instanceContainer, spawn, loaded) = created
-        val admission =
-            gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission(
-                configuration.dialogueDistribution.required
-            )
-        var composition: gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition? = null
+        val admission = LobbyDialogueAdmission(configuration.dialogueDistribution.required)
         var stageDialogue: LobbyDialogues? = null
         val prepared =
             try {
-                val authoredInputs =
-                    LobbyAuthoredDialogueInputs.read(loaded.root.toAbsolutePath().normalize())
-                val operatorPreparation =
-                    LobbyDialogueRuntimeVerification.prepare(configuration.dialogueDistribution)
-                val catalogue =
-                    LobbyAuthoredDialogueCatalogue.load(
-                        authoredInputs,
-                        operatorPreparation as? LobbyDialogueRuntimeVerification.Prepared,
+                val preparation =
+                    LobbyDialoguePreparation.prepare(
+                        loaded,
+                        instanceContainer,
+                        { ctx.services },
+                        configuration.dialogueDistribution,
+                        admission,
+                        loadScene = {
+                            val assets = GroundsAssetCatalog.catalog
+                            LobbySceneLoader(
+                                    assets,
+                                    LobbySceneRenderers(assets, content.load(assets)),
+                                )
+                                .load(loaded)
+                        },
+                        sceneSelection = lobbyDialogueSceneSelection(development, loaded.source),
+                        onComposition = { stageDialogue = it.dialogues },
                     )
-                val candidate = (catalogue as? LobbyAuthoredDialogueCatalogue.Present)?.candidate
-                require(candidate == null || (!dialoguePreview && !nativeSolidEnabled)) {
-                    "Authored Story cannot use a transformed scene"
-                }
-                val assets = GroundsAssetCatalog.catalog
-                LobbySceneLoader(assets, LobbySceneRenderers(assets, content.load(assets)))
-                    .load(loaded)
-                    .also {
-                        require(candidate == null || it != null) {
-                            "Authored Story requires a scene"
-                        }
-                    }
-                    ?.let { prepared ->
-                        if (nativeSolidEnabled)
-                            prepared.copy(
-                                scene =
-                                    gg.grounds.minestom.lobby.development.nativeSolidDemoScene(
-                                        prepared.scene
-                                    )
-                            )
-                        else prepared
-                    }
-                    .also { if (demoEnabled) requireStageNpcDemoMap(loaded.source, it?.scene) }
-                    ?.let { prepared ->
-                        val composed =
-                            if (candidate != null)
-                                LobbySceneComposition.createAuthored(
-                                    prepared,
-                                    instanceContainer,
-                                    ctx.services,
-                                    candidate,
-                                    admission,
-                                )
-                            else
-                                gg.grounds.minestom.lobby.feature.dialogue.LobbySceneComposition
-                                    .create(
-                                        prepared,
-                                        instanceContainer,
-                                        ctx.services,
-                                        dialoguePreview,
-                                        admission,
-                                    )
-                        composition = composed
-                        stageDialogue = composed.dialogues
-                        composed.request
-                    }
-                    .also {
-                        candidate?.requireUnchanged()
-                        val decision =
-                            if (operatorPreparation is LobbyDialogueRuntimeVerification.Prepared)
-                                LobbyDialogueRuntimeVerification.verify(
-                                    operatorPreparation,
-                                    loaded.root.resolve("scene.json"),
-                                    composition,
-                                    dialoguePreview || nativeSolidEnabled,
-                                )
-                            else
-                                when (operatorPreparation) {
-                                    is LobbyDialogueRuntimeVerification.Denied ->
-                                        LobbyDialogueRuntimeVerification.Denied(
-                                            operatorPreparation.code
-                                        )
-                                    else -> LobbyDialogueRuntimeVerification.Unconfigured
-                                }
-                        require(
-                            candidate == null ||
-                                decision is LobbyDialogueRuntimeVerification.Admitted
-                        ) {
-                            "Authored Story runtime admission denied: $decision"
-                        }
-                        candidate?.requireUnchanged()
-                        admission.complete(decision)
-                        when (decision) {
-                            is gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification.Denied ->
-                                logger.warn(
-                                    "Dialogue startup denied (sceneId={}, mapVersion={}, reason={})",
-                                    it?.identity?.sceneId?.value ?: "absent",
-                                    it?.identity?.mapVersion ?: "absent",
-                                    decision.code,
-                                )
-                            is gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification.Admitted ->
-                                logger.info(
-                                    "Dialogue startup admitted (sceneId={}, mapVersion={}, buildGeneration={})",
-                                    it?.identity?.sceneId?.value,
-                                    it?.identity?.mapVersion,
-                                    decision.buildGeneration,
-                                )
-                            gg.grounds.minestom.lobby.feature.dialogue
-                                .LobbyDialogueRuntimeVerification
-                                .Unconfigured -> Unit
-                        }
-                        if (
-                            admission.allowed &&
-                                composition
-                                    ?.registrations
-                                    ?.containsKey(
-                                        gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
-                                            .DIALOGUE_ID
-                                    ) == true
+                val request = preparation.request
+                when (val decision = preparation.decision) {
+                    is LobbyDialogueRuntimeVerification.Denied ->
+                        logger.warn(
+                            "Dialogue startup denied (sceneId={}, mapVersion={}, reason={})",
+                            request?.identity?.sceneId?.value ?: "absent",
+                            request?.identity?.mapVersion ?: "absent",
+                            decision.code,
                         )
-                            logger.info(
-                                "Prepared lobby guide successfully (sceneId={}, mapVersion={}, elementId={})",
-                                composition.request.identity.sceneId.value,
-                                composition.request.identity.mapVersion,
-                                "spawn-guide",
-                            )
-                    }
-                    .also { request ->
-                        val started = System.nanoTime()
-                        val centres =
-                            request
-                                ?.scene
-                                ?.elements
-                                ?.filterIsInstance<gg.grounds.scene.format.Npc>()
-                                ?.map { npc ->
-                                    npc.transform.position.let {
-                                        net.minestom.server.coordinate.Vec(it.x, it.y, it.z)
-                                    }
-                                }
-                                .orEmpty()
-                        LobbyTerrain.prepare(created, centres)
+                    is LobbyDialogueRuntimeVerification.Admitted ->
                         logger.info(
-                            "Prepared lobby visitor terrain in {} ms (chunks={})",
-                            (System.nanoTime() - started) / 1_000_000,
-                            instanceContainer.chunks.size,
+                            "Dialogue startup admitted (sceneId={}, mapVersion={}, buildGeneration={})",
+                            request?.identity?.sceneId?.value,
+                            request?.identity?.mapVersion,
+                            decision.buildGeneration,
                         )
-                    }
+                    LobbyDialogueRuntimeVerification.Unconfigured -> Unit
+                }
+                if (
+                    admission.allowed &&
+                        preparation.composition
+                            ?.registrations
+                            ?.containsKey(LobbyGuideContent.DIALOGUE_ID) == true
+                )
+                    logger.info(
+                        "Prepared lobby guide successfully (sceneId={}, mapVersion={}, elementId={})",
+                        request!!.identity.sceneId.value,
+                        request.identity.mapVersion,
+                        "spawn-guide",
+                    )
+                val started = System.nanoTime()
+                val centres =
+                    request
+                        ?.scene
+                        ?.elements
+                        ?.filterIsInstance<gg.grounds.scene.format.Npc>()
+                        ?.map { npc ->
+                            npc.transform.position.let {
+                                net.minestom.server.coordinate.Vec(it.x, it.y, it.z)
+                            }
+                        }
+                        .orEmpty()
+                LobbyTerrain.prepare(created, centres)
+                logger.info(
+                    "Prepared lobby visitor terrain in {} ms (chunks={})",
+                    (System.nanoTime() - started) / 1_000_000,
+                    instanceContainer.chunks.size,
+                )
+                request
             } catch (failure: Exception) {
                 stageDialogue?.closeAsync()
                 // The lobby has no admission listener yet. Release the unused world.
