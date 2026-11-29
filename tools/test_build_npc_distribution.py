@@ -21,18 +21,34 @@ class DistributionTest(unittest.TestCase):
 
     def test_private_distribution_requires_all_licensed_suites_to_run_without_skips(self):
         results = self.root / 'test-results'; results.mkdir()
-        suites = {'LicensedNpcBundleTest': 3, 'StageNpcDemoSceneTest': 2, 'StageNpcDemoMapGuardTest': 2}
-        for name, count in suites.items():
+        suites = {
+            'LicensedNpcBundleTest': ('gg.grounds.minestom.lobby.scene.LicensedNpcBundleTest', 3),
+            'StageNpcDemoSceneTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoSceneTest', 2),
+            'StageNpcDemoMapGuardTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoMapGuardTest', 2),
+        }
+        def write_suite(name, qualified, count, failures=0, errors=0, skipped=0):
             (results / ('TEST-' + name + '.xml')).write_text(
-                f'<testsuite name="gg.grounds.minestom.lobby.scene.{name}" tests="{count}" failures="0" errors="0" skipped="0"/>')
-        self.assertEqual(distribution.verify_host_tests(results)['requiredSuiteTests'], 7)
-        (results / 'TEST-LicensedNpcBundleTest.xml').write_text(
-            '<testsuite name="gg.grounds.minestom.lobby.scene.LicensedNpcBundleTest" tests="3" failures="0" errors="0" skipped="1"/>')
-        with self.assertRaisesRegex(ValueError, 'licensed|Licensed'):
-            distribution.verify_host_tests(results)
-        (results / 'TEST-LicensedNpcBundleTest.xml').unlink()
-        with self.assertRaisesRegex(ValueError, 'licensed|Licensed'):
-            distribution.verify_host_tests(results)
+                f'<testsuite name="{qualified}" tests="{count}" failures="{failures}" errors="{errors}" skipped="{skipped}"/>')
+        for name, (qualified, count) in suites.items():
+            write_suite(name, qualified, count)
+        receipt = distribution.verify_host_tests(results)
+        self.assertEqual(receipt['requiredSuiteTests'], 7)
+        self.assertEqual(receipt['requiredSuites'], sorted(suites))
+        for name, (qualified, count) in suites.items():
+            for defect in ('missing', 'minimum', 'failures', 'errors', 'skipped', 'package'):
+                with self.subTest(suite=name, defect=defect):
+                    if defect == 'missing':
+                        (results / ('TEST-' + name + '.xml')).unlink()
+                    elif defect == 'minimum':
+                        write_suite(name, qualified, count - 1)
+                    elif defect == 'package':
+                        wrong = qualified.replace('.scene.', '.development.') if name == 'LicensedNpcBundleTest' else qualified.replace('.development.', '.scene.')
+                        write_suite(name, wrong, count)
+                    else:
+                        write_suite(name, qualified, count, **{defect: 1})
+                    with self.assertRaisesRegex(ValueError, 'licensed|Licensed'):
+                        distribution.verify_host_tests(results)
+                    write_suite(name, qualified, count)
 
     def test_distribution_requires_shared_engine_and_rejects_legacy_copies(self):
         jar = self.root / 'engine.jar'
@@ -516,7 +532,7 @@ class DialogueDistributionTest(unittest.TestCase):
         output = self.root.parent / (self.root.name + '-qualified'); self.addCleanup(lambda: __import__('shutil').rmtree(output, ignore_errors=True))
         def exporter(command, **kwargs):
             self.assertEqual(command, ['chosen-java', '-cp', str(self.root / 'minestom-lobby.jar'),
-                                     'gg.grounds.minestom.lobby.scene.LobbyDialogueProfileExport',
+                                     'gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueProfileExport',
                                      '--distribution', str(self.root), '--scene', str(selected)])
             self.assertEqual(kwargs['env'], {'PATH': '/bin', 'HOME': '/tmp'})
         with mock.patch.dict(os.environ, {'PATH': '/bin', 'HOME': '/tmp', 'JAVA_TOOL_OPTIONS': 'bad', 'NATS_URL': 'bad'}, clear=True), \

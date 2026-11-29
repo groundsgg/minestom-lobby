@@ -1,5 +1,5 @@
-import gg.grounds.minestom.lobby.LoadedLobbyMap;
-import gg.grounds.minestom.lobby.LobbyMapSource;
+import gg.grounds.minestom.lobby.world.LoadedLobbyMap;
+import gg.grounds.minestom.lobby.world.LobbyMapSource;
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader;
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog;
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource;
@@ -37,7 +37,7 @@ public final class NpcStageBundleAcceptance {
         if (!HexFormat.of().formatHex(sha256.digest()).equals(args[2]) ||
             !HexFormat.of().formatHex(sha1.digest()).equals(args[3]))
             throw new AssertionError("Addon ZIP differs from the pinned deployment hashes");
-        gg.grounds.minestom.lobby.NpcAddonBinding.Companion.load().requireMatches(args[3]);
+        gg.grounds.minestom.lobby.integration.NpcAddonBinding.Companion.load().requireMatches(args[3]);
         net.minestom.server.MinecraftServer.init();
         // The accepted Stage disables the legacy bars in favour of the proxy owner.
         var ownership = Class.forName("gg.grounds.lobby.AnnouncementOwnership");
@@ -48,7 +48,7 @@ public final class NpcStageBundleAcceptance {
             throw new AssertionError("Accepted announcement ownership contract missing");
         System.setProperty("grounds.npc.content", args[4]);
         gg.grounds.npc.core.io.content.NpcContentLoader.load(Path.of(args[4])).verifyResourcePack(Path.of(args[1]));
-        gg.grounds.minestom.lobby.NpcDemoPack.Companion.configured(java.util.Map.of(
+        gg.grounds.minestom.lobby.development.NpcDemoPack.Companion.configured(java.util.Map.of(
             "GROUNDS_NPC_ADDON_URL", "https://example.invalid/npc-addon.zip",
             "GROUNDS_NPC_ADDON_SHA1", args[3]));
         var catalog = GroundsAssetCatalog.INSTANCE.getCatalog();

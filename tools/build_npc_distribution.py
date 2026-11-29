@@ -324,7 +324,7 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
         environment = {key: value for key, value in os.environ.items() if key.upper() in TOOLING_ENVIRONMENT}
         with (staging / 'dialogue-export.log').open('w') as log:
             subprocess.run([java, '-cp', str(staging / 'minestom-lobby.jar'),
-                            'gg.grounds.minestom.lobby.scene.LobbyDialogueProfileExport',
+                            'gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueProfileExport',
                             '--distribution', str(staging), '--scene', str(dialogue_scene)] +
                            (['--host-contract', host_contract] if host_contract is not None else []),
                            check=True, env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=120)
@@ -436,10 +436,14 @@ def verify_host_tests(directory):
         name = suite.attrib['name']
         if name in suites: raise ValueError('Duplicate host test suite: ' + name)
         suites[name] = {key: int(suite.attrib.get(key, 0)) for key in ('tests', 'failures', 'errors', 'skipped')}
-    required = {'LicensedNpcBundleTest': 3, 'StageNpcDemoSceneTest': 2, 'StageNpcDemoMapGuardTest': 2}
+    required = {
+        'LicensedNpcBundleTest': ('gg.grounds.minestom.lobby.scene.LicensedNpcBundleTest', 3),
+        'StageNpcDemoSceneTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoSceneTest', 2),
+        'StageNpcDemoMapGuardTest': ('gg.grounds.minestom.lobby.development.StageNpcDemoMapGuardTest', 2),
+    }
     qualified = 0
-    for name, minimum in required.items():
-        suite = suites.get('gg.grounds.minestom.lobby.scene.' + name)
+    for name, (fqcn, minimum) in required.items():
+        suite = suites.get(fqcn)
         if suite is None or suite['tests'] < minimum or suite['skipped'] or suite['failures'] or suite['errors']:
             raise ValueError('Required licensed host suite did not run completely: ' + name)
         qualified += suite['tests']

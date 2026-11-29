@@ -110,9 +110,9 @@ class LicensedNpcBundleTest {
         val prepared =
             LobbySceneLoader()
                 .load(
-                    gg.grounds.minestom.lobby.LoadedLobbyMap(
+                    gg.grounds.minestom.lobby.world.LoadedLobbyMap(
                         directory,
-                        gg.grounds.minestom.lobby.LobbyMapSource.Local(directory),
+                        gg.grounds.minestom.lobby.world.LobbyMapSource.Local(directory),
                     )
                 )
         assertNotNull(prepared)
