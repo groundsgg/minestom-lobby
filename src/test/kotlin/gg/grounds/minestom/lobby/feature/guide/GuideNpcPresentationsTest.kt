@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.feature.guide
 
 import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechOutput
 import gg.grounds.minestom.lobby.feature.guide.speech.testGuideVoiceBank
+import gg.grounds.minestom.lobby.feature.guide.speech.testSpeechContext
 import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.scene.RendererFixture
 import gg.grounds.minestom.lobby.scene.TestPlayer
@@ -236,8 +237,8 @@ class GuideNpcPresentationsTest {
                     {},
                     bank = testGuideVoiceBank(),
                 )
-            output.beginSpeech(System.nanoTime() + 10_000_000_000L, 35_000_000L)
-            output.reveal("a")
+            output.beginSpeech(testSpeechContext(entered = System.nanoTime() - 35_000_000L))
+            output.reveal("a", 1)
             tickUntil {
                 fixture.instance.entities.count {
                     it.entityType == net.minestom.server.entity.EntityType.ITEM_DISPLAY
