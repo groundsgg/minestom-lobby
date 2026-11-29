@@ -23,7 +23,6 @@ internal class GuideSpeechOutput(
     play: (GuideVoice) -> Unit,
     silence: (String) -> Unit,
     clock: () -> Long = System::nanoTime,
-    private val randomInt: (IntRange) -> Int = { it.random() },
     voiceRandomInt: (IntRange) -> Int = { it.random() },
     bank: GuideVoiceBank,
 ) : AutoCloseable {

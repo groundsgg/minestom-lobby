@@ -372,7 +372,6 @@ class GuideSpeechProsodyListenerTest {
                 bank,
                 Duration.ofMillis(35),
                 { now },
-                { it.first },
                 { if (it.last == Int.MAX_VALUE) seed else it.first },
             )
 
