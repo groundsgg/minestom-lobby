@@ -1,17 +1,18 @@
 package gg.grounds.minestom.lobby.feature.guide.speech
 
 import gg.grounds.dialogue.minestom.*
-import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueBinding
 import gg.grounds.npc.minestom.presentation.NpcPresentationStart
 import gg.grounds.npc.minestom.spi.NpcPublicationGuard
 import java.time.Duration
+import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.Player
 import net.minestom.server.instance.Instance
 
 internal class GuideSpeechListener(
     player: Player,
     instance: Instance,
-    private val binding: LobbyDialogueBinding,
+    private val speaker: String,
+    position: Pos,
     valid: () -> Boolean,
     reducedMotion: () -> Boolean,
     prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
@@ -55,9 +56,9 @@ internal class GuideSpeechListener(
                                 .8f * voice.volumeScale,
                                 voice.pitch,
                             ),
-                            binding.position.x(),
-                            binding.position.y() + 1.6,
-                            binding.position.z(),
+                            position.x(),
+                            position.y() + 1.6,
+                            position.z(),
                         )
                 },
                 { key ->
@@ -80,7 +81,7 @@ internal class GuideSpeechListener(
             val view = event.view()
             val timing = event.timing()
             if (
-                event.speakerRole() != binding.speaker ||
+                event.speakerRole() != speaker ||
                     view.state() != gg.grounds.dialogue.core.runtime.DialogueView.State.REVEALING ||
                     view.revealedGraphemes() <= 0 ||
                     timing.sessionId() != view.sessionId() ||
@@ -117,7 +118,7 @@ internal class GuideSpeechListener(
     override fun onRevealed(event: MinestomDialogueSpeechEvent) =
         synchronized(lock) {
             if (
-                event.speakerRole() == binding.speaker &&
+                event.speakerRole() == speaker &&
                     phase == identity(event.view()) &&
                     event.view().state() ==
                         gg.grounds.dialogue.core.runtime.DialogueView.State.REVEALING

@@ -18,10 +18,17 @@ internal interface AnimatedSceneRenderers : SceneAssetRendererRegistry {
     fun supportsViewerScale(asset: AssetKey): Boolean = false
 }
 
+/** Feature-selected root cadence; the shared renderer keeps all other NPC budgets. */
+internal class LobbyDetailedNpcRendering(
+    val select: (SceneAssetRenderContext) -> Boolean,
+    val intervalMillis: Long,
+)
+
 /** Grounds composes shared NPC rendering, exact product content and editor placeholders. */
 internal class LobbySceneRenderers(
     assets: AssetCatalog,
-    models: Map<AssetKey, NpcModel> = GroundsNpcModelSource.load(assets),
+    models: Map<AssetKey, NpcModel>,
+    detailedRendering: LobbyDetailedNpcRendering,
 ) : AnimatedSceneRenderers {
     internal val contentSnapshot = GroundsNpcModelSource.snapshot(models)
 
@@ -53,29 +60,29 @@ internal class LobbySceneRenderers(
             .protectSoundPlayback(true)
             .build()
     private val shared = SceneNpcRenderers(modelSource, meshes, sounds, config)
-    // A personal FOLLOW_SHARED channel can inherit samples from a distant shared viewer.
-    private val guide =
+    private val detailedRenderers =
         SceneNpcRenderers(
             modelSource,
             meshes,
             sounds,
             config
                 .toBuilder()
-                .nearIntervalMillis(50)
-                .midIntervalMillis(50)
-                .farIntervalMillis(50)
+                .nearIntervalMillis(detailedRendering.intervalMillis)
+                .midIntervalMillis(detailedRendering.intervalMillis)
+                .farIntervalMillis(detailedRendering.intervalMillis)
                 .build(),
         )
+
+    private val selectDetailed = detailedRendering.select
 
     override fun rendererFor(asset: AssetKey, kind: AssetKind): SceneAssetRendererFactory? {
         val standard =
             shared.rendererFor(asset, kind) ?: return placeholders.rendererFor(asset, kind)
         if (standard !is ScopedSceneAssetRendererFactory) return standard
-        val detailed = guide.rendererFor(asset, kind) as ScopedSceneAssetRendererFactory
+        val detailed = detailedRenderers.rendererFor(asset, kind) as ScopedSceneAssetRendererFactory
         return object : ScopedSceneAssetRendererFactory {
             private fun select(context: SceneAssetRenderContext) =
-                if (context.elementId == LocalId("spawn-guide") && context.partId == null) detailed
-                else standard
+                if (selectDetailed(context)) detailed else standard
 
             override fun create(context: SceneAssetRenderContext) = select(context).create(context)
 

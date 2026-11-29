@@ -258,7 +258,8 @@ internal class LobbyDialogues(
         GuideSpeechListener(
                 session.player,
                 instance,
-                session.binding,
+                session.binding.speaker,
+                session.binding.position,
                 { sessions.speechCurrent(session) },
                 { reducedMotion(session.player) },
                 { guard ->

@@ -9,6 +9,7 @@ import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePreparation
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueRuntimeVerification
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
 import gg.grounds.minestom.lobby.feature.spawn.LobbyEvents
@@ -86,7 +87,7 @@ internal class LobbyModule(
                             val assets = GroundsAssetCatalog.catalog
                             LobbySceneLoader(
                                     assets,
-                                    LobbySceneRenderers(assets, content.load(assets)),
+                                    guideSceneRenderers(assets, content.load(assets)),
                                 )
                                 .load(loaded)
                         },

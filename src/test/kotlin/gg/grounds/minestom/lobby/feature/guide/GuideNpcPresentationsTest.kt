@@ -3,7 +3,6 @@ package gg.grounds.minestom.lobby.feature.guide
 import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechOutput
 import gg.grounds.minestom.lobby.feature.guide.speech.testGuideVoiceBank
 import gg.grounds.minestom.lobby.feature.guide.speech.testSpeechContext
-import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.scene.RendererFixture
 import gg.grounds.minestom.lobby.scene.TestPlayer
 import gg.grounds.minestom.lobby.scene.decodeNpcModel
@@ -185,7 +184,7 @@ class GuideNpcPresentationsTest {
             val registry = GuideNpcPresentations()
             val factory =
                 registry
-                    .renderers(LobbySceneRenderers(assets, mapOf(key to model)))
+                    .renderers(guideSceneRenderers(assets, mapOf(key to model)))
                     .rendererFor(key, AssetKind.NPC_BODY) as ScopedSceneAssetRendererFactory
             fun tickUntil(done: () -> Boolean) {
                 val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3)

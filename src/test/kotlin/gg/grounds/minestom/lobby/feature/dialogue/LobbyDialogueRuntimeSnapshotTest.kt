@@ -1,10 +1,10 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.LobbyNpcContentSelection
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
-import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.RendererFixture
 import gg.grounds.minestom.lobby.scene.guideKey
@@ -256,7 +256,7 @@ class LobbyDialogueRuntimeSnapshotTest {
             (SceneJson.encode(scene) as SceneEncodeResult.Success).bytes,
         )
         return requireNotNull(
-            LobbySceneLoader(assets, LobbySceneRenderers(assets, models))
+            LobbySceneLoader(assets, guideSceneRenderers(assets, models))
                 .load(LoadedLobbyMap(directory, LobbyMapSource.Local(directory)))
         )
     }

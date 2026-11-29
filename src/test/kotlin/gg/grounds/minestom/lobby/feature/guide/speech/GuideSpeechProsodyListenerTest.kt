@@ -365,7 +365,8 @@ class GuideSpeechProsodyListenerTest {
             GuideSpeechListener(
                 player,
                 fixture.instance,
-                binding,
+                binding.speaker,
+                binding.position,
                 { true },
                 { true },
                 { error("reduced motion") },
