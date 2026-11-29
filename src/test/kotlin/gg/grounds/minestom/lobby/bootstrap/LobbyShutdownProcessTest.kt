@@ -1,5 +1,6 @@
 package gg.grounds.minestom.lobby.bootstrap
 
+import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.scene.lobbySceneFixture
 import gg.grounds.minestom.lobby.scene.with
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
@@ -104,7 +105,16 @@ internal object LobbyShutdownProcessProbe {
         }
         if (arguments.single() == "already-initialized") {
             check(ServerFlag.SHUTDOWN_ON_SIGNAL)
-            val failure = runCatching { buildLobbyServer(emptyMap()) }.exceptionOrNull()
+            val failure =
+                runCatching {
+                        buildLobbyServer(
+                            mapOf(
+                                "GROUNDS_BIND_PORT" to "invalid",
+                                "PERMISSIONS_SERVICE_URL" to "unpaired",
+                            )
+                        )
+                    }
+                    .exceptionOrNull()
             check(
                 failure is IllegalStateException && failure.message.orEmpty().contains("before")
             ) {
@@ -153,6 +163,7 @@ internal object LobbyShutdownProcessProbe {
         val lobby =
             LobbyModule(
                 fatalStop = { server.stop() },
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
                 createWorld = {
                     LobbyMap(
                             MinecraftServer.getInstanceManager().createInstanceContainer(),

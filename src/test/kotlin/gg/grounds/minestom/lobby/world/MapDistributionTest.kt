@@ -22,11 +22,61 @@ import org.apache.commons.compress.compressors.zstandard.ZstdCompressorOutputStr
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
 class MapDistributionTest {
+
+    @Test
+    fun `typed world selection ignores unused paths and preserves published identity`(
+        @TempDir cache: Path
+    ) {
+        val archive = archive("map.json" to "{}")
+        val digest = sha256(archive)
+        server(pin = { base -> pin("lobby/main", 42, digest, "$base/bundle") }, bundle = archive)
+            .use { fixture ->
+                val selected =
+                    resolveMap(
+                        LobbyWorldSettings("lobby/main", "invalid\u0000local"),
+                        MapDistributionSettings(fixture.baseUrl, "test", cache.toString()),
+                    )
+                assertEquals(LobbyMapSource.Published("lobby/main", 42, digest), selected.source)
+                assertEquals(cache.resolve("verified-v1").resolve(digest), selected.root)
+            }
+        val local =
+            resolveMap(
+                LobbyWorldSettings(null, "local-root"),
+                MapDistributionSettings("invalid URI", "test", "invalid\u0000cache"),
+            )
+        assertEquals(LobbyMapSource.Local(Path.of("local-root")), local.source)
+    }
+
+    @Test
+    fun `typed world selection catches transport failure but keeps cache path failure fatal`(
+        @TempDir cache: Path
+    ) {
+        val local = LobbyWorldSettings("lobby/main", "local-root")
+        assertEquals(
+            LobbyMapSource.Local(Path.of("local-root")),
+            resolveMap(local, MapDistributionSettings("invalid URI", "test", cache.toString()))
+                .source,
+        )
+        server(pin = { "{}" }, bundle = byteArrayOf()).use { fixture ->
+            assertEquals(
+                LobbyMapSource.Local(Path.of("local-root")),
+                resolveMap(
+                        local,
+                        MapDistributionSettings(fixture.baseUrl, "absent-pin", cache.toString()),
+                    )
+                    .source,
+            )
+        }
+        assertThrows(java.nio.file.InvalidPathException::class.java) {
+            resolveMap(local, MapDistributionSettings("invalid URI", "test", "invalid\u0000cache"))
+        }
+    }
 
     @Test
     fun `successful map selection logs the complete selected bundle digest`(@TempDir cache: Path) {

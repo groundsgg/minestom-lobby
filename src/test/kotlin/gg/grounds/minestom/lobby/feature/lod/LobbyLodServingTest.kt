@@ -32,6 +32,51 @@ class LobbyLodServingTest {
         )
 
     @Test
+    fun `selected typed settings preserve identity without reading missing capability`(
+        @TempDir root: Path
+    ) {
+        val settings =
+            assertNotNull(
+                LobbyLodServing.settingsFromEnvironment(env(root.resolve("missing-capability")))
+            )
+        var registries = 0
+        var installs = 0
+        var closed = false
+        val handle =
+            assertNotNull(
+                LobbyLodServing.configure(
+                    settings,
+                    loaded(root),
+                    {
+                        registries++
+                        registry
+                    },
+                ) { actual, expected ->
+                    assertSame(settings, actual)
+                    assertEquals(input, expected.sourceSha256)
+                    installs++
+                    AutoCloseable { closed = true }
+                }
+            )
+        assertEquals(1, registries)
+        assertEquals(1, installs)
+        handle.close()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun `typed absent settings skip registry and installation`(@TempDir root: Path) {
+        assertNull(
+            LobbyLodServing.configure(
+                settings = null,
+                loaded = LoadedLobbyMap(root, LobbyMapSource.Local(root)),
+                registry = { error("unexpected registry lookup") },
+                install = { _, _ -> error("unexpected installation") },
+            )
+        )
+    }
+
+    @Test
     fun `disabled serving does not read a secret or consult registry`(@TempDir root: Path) {
         val config = env(root.resolve("missing-secret")) - "GROUNDS_LOD_SERVING_ENABLED"
         assertNull(LobbyLodServingSettings.fromEnvironment(config))

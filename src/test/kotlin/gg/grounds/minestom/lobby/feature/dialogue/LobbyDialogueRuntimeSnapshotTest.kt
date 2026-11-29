@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
+import gg.grounds.minestom.lobby.scene.LobbyNpcContentSelection
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
 import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
@@ -66,6 +67,108 @@ class LobbyDialogueRuntimeSnapshotTest {
             }
         }
         return path
+    }
+
+    @Test
+    fun `configured owner matching binding preserves captured models and renderer provenance`() {
+        configuredBindingFixture(matching = true)
+    }
+
+    @Test
+    fun `configured owner rejects mismatching binding before exposing synthetic models`() {
+        configuredBindingFixture(matching = false)
+    }
+
+    private fun configuredBindingFixture(matching: Boolean) {
+        val fixtureId = gg.grounds.npc.core.io.content.NpcContentLoader.load(content()).contentId
+        val bindings = Files.createTempDirectory(directory, "configured-binding-")
+        val resource = bindings.resolve("gg/grounds/minestom/lobby/npc-content-id.txt")
+        Files.createDirectories(resource.parent)
+        val binding = if (matching) fixtureId else "0".repeat(64)
+        if (!matching) assertNotEquals(fixtureId, binding)
+        Files.writeString(resource, binding + "\n")
+        // This child owns the first binding resource in both neutral and private distributions.
+        // It still uses the runtime configured factory and its unchanged embedded-resource check.
+        val classpath =
+            bindings.toString() +
+                java.io.File.pathSeparator +
+                requireNotNull(System.getProperty("lobby.test.runtimeClasspath"))
+        val process =
+            ProcessBuilder(
+                    Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp",
+                    classpath,
+                    LobbyConfiguredContentProbe::class.java.name,
+                    directory.toString(),
+                    matching.toString(),
+                )
+                .redirectErrorStream(true)
+                .start()
+        try {
+            assertTrue(process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS))
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(0, process.exitValue(), output)
+            assertTrue(
+                output.contains(
+                    if (matching) "CONFIGURED_BINDING_MATCHED" else "CONFIGURED_BINDING_REJECTED"
+                ),
+                output,
+            )
+        } finally {
+            if (process.isAlive)
+                process.destroyForcibly().waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+    }
+
+    internal fun probeConfiguredBinding(matching: Boolean) {
+        if (!matching) {
+            val source =
+                GroundsNpcModelSource.configured(LobbyNpcContentSelection(content().toString()))
+            val failure = assertThrows(IllegalArgumentException::class.java) { source.load(assets) }
+            assertEquals(
+                "NPC content differs from this private distribution's addon binding",
+                failure.message,
+            )
+            println("CONFIGURED_BINDING_REJECTED")
+            return
+        }
+        val zip = content()
+        val source = GroundsNpcModelSource.configured(LobbyNpcContentSelection(zip.toString()))
+        assertFalse(source.toString().contains(zip.toString()))
+        val models = source.load(assets)
+        val captured = requireNotNull(GroundsNpcModelSource.snapshot(models))
+        val originalPin = LobbyDialogueDistributionBinding.pin(zip)
+        Files.writeString(zip, "mutated after first load")
+        assertSame(models, source.load(assets))
+        assertEquals(originalPin, captured.sourcePin)
+        assertSame(
+            captured.models,
+            requireNotNull(GroundsNpcModelSource.rendererSnapshot(prepared(models).renderers))
+                .content!!
+                .models,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            source.load(
+                AssetCatalog(
+                    assets.id,
+                    assets.version,
+                    assets.resourcePackCompatibility,
+                    emptyMap(),
+                )
+            )
+        }
+        println("CONFIGURED_BINDING_MATCHED")
+    }
+
+    @Test
+    fun `configured owner delays blank missing and malformed input failures until load`() {
+        listOf("", directory.resolve("missing.zip").toString()).forEach { path ->
+            val source = GroundsNpcModelSource.configured(LobbyNpcContentSelection(path))
+            assertThrows(Exception::class.java) { source.load(assets) }
+        }
+        assertTrue(
+            GroundsNpcModelSource.configured(LobbyNpcContentSelection(null)).load(assets).isEmpty()
+        )
     }
 
     @Test
@@ -280,5 +383,16 @@ internal object LobbyContentNoTempProbe {
         LobbyDialogueRuntimeSnapshotTest()
             .apply { directory = Path.of(arguments.single()) }
             .probeNoTemp()
+    }
+}
+
+internal object LobbyConfiguredContentProbe {
+    @JvmStatic
+    fun main(arguments: Array<String>) {
+        LobbyDialogueRuntimeSnapshotTest.initialize()
+        LobbyDialogueRuntimeSnapshotTest()
+            .apply { directory = Path.of(arguments[0]) }
+            .probeConfiguredBinding(arguments[1].toBooleanStrict())
+        kotlin.system.exitProcess(0)
     }
 }

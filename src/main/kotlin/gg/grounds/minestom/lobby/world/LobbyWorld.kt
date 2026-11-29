@@ -36,14 +36,17 @@ private const val OVERWORLD = "dimensions/minecraft/overworld"
  * players on the world it shipped with — an empty lobby is worse than a slightly old one, and the
  * log says which it got.
  */
-private fun resolveMap(): LoadedLobbyMap {
-    val address = System.getenv(MAP_ADDRESS_ENV)
+internal fun resolveMap(
+    settings: LobbyWorldSettings,
+    distribution: MapDistributionSettings,
+): LoadedLobbyMap {
+    val address = settings.publishedAddress
     if (!address.isNullOrBlank()) {
-        MapDistribution().mapFor(address)?.let {
+        MapDistribution(distribution).mapFor(address)?.let {
             return it
         }
     }
-    val root = Path.of(System.getenv("GROUNDS_LOBBY_MAP_PATH") ?: DEFAULT_MAP_PATH)
+    val root = Path.of(settings.localPath)
     return LoadedLobbyMap(root, LobbyMapSource.Local(root))
 }
 
@@ -83,7 +86,23 @@ internal fun worldIdentity(source: LobbyMapSource): WorldIdentity =
 private const val LOCAL_MAP_ADDRESS = "lobby/local"
 
 internal object LobbyWorld {
-    fun createInstance(): LobbyMap = open(resolveMap())
+    fun createInstance(
+        settings: LobbyWorldSettings,
+        distribution: MapDistributionSettings,
+    ): LobbyMap = open(resolveMap(settings, distribution))
+
+    fun createInstance(): LobbyMap =
+        createInstance(
+            LobbyWorldSettings(
+                System.getenv(MAP_ADDRESS_ENV),
+                System.getenv("GROUNDS_LOBBY_MAP_PATH") ?: DEFAULT_MAP_PATH,
+            ),
+            MapDistributionSettings(
+                System.getenv("MAPS_CDN_BASE") ?: "https://maps.grounds.gg",
+                System.getenv("MAPS_ENVIRONMENT") ?: "stage",
+                System.getenv("MAPS_CACHE_DIR") ?: "/tmp/grounds-maps",
+            ),
+        )
 
     fun open(loaded: LoadedLobbyMap): LobbyMap {
         val mapPath = loaded.root

@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.scene.*
 import gg.grounds.minestom.lobby.scene.ControlledRuntime
@@ -42,11 +43,123 @@ class LobbyModuleLifecycleTest {
     @TempDir lateinit var root: Path
 
     @Test
+    fun `disabled malformed demo addon and LOD inputs still admit the base world`() {
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration =
+                    LobbyConfiguration.capture(
+                        mapOf(
+                            "GROUNDS_NPC_DEMO_ENABLED" to "TRUE",
+                            "GROUNDS_NPC_ADDON_URL" to "malformed URI",
+                            "GROUNDS_NPC_ADDON_SHA1" to "invalid",
+                            "GROUNDS_LOD_SERVING_ENABLED" to "TRUE",
+                            "GROUNDS_LOD_SERVING_CAPABILITY_FILE" to "relative",
+                            "GROUNDS_LOD_PILOT_GENERATOR_SHA256" to "invalid",
+                        ),
+                        null,
+                    ),
+                createWorld = ::world,
+            )
+        try {
+            module.install(SceneContext())
+            assertNotNull(MinecraftServer.getCommandManager().getCommand("spawn"))
+        } finally {
+            module.stop()
+        }
+    }
+
+    @Test
+    fun `invalid enabled LOD and conflicting modes stay optional during installation`() {
+        listOf(
+                mapOf(
+                    "GROUNDS_LOD_SERVING_ENABLED" to "true",
+                    "GROUNDS_LOD_SERVING_GENERATOR_SHA256" to "invalid",
+                ),
+                mapOf(
+                    "GROUNDS_LOD_SERVING_ENABLED" to "true",
+                    "GROUNDS_LOD_PILOT_ENABLED" to "true",
+                ),
+            )
+            .forEach { env ->
+                val module =
+                    LobbyModule(
+                        fatalStop = {},
+                        configuration = LobbyConfiguration.capture(env, null),
+                        createWorld = ::world,
+                    )
+                try {
+                    module.install(SceneContext())
+                    assertNotNull(MinecraftServer.getCommandManager().getCommand("spawn"))
+                } finally {
+                    module.stop()
+                }
+            }
+    }
+
+    @Test
+    fun `bad enabled demo fails before world creation and configured content loading`() {
+        var worlds = 0
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration =
+                    LobbyConfiguration.capture(
+                        mapOf("GROUNDS_NPC_DEMO_ENABLED" to "true", "GROUNDS_NPC_CONTENT" to ""),
+                        null,
+                    ),
+                createWorld = {
+                    worlds++
+                    world()
+                },
+            )
+        val failure =
+            assertThrows(IllegalArgumentException::class.java) { module.install(SceneContext()) }
+        assertEquals("NPC demo may only activate on Stage", failure.message)
+        assertEquals(0, worlds)
+    }
+
+    @Test
+    fun `partial authored Story failure precedes invalid configured content and cleans the world`() {
+        Files.createDirectories(root.resolve("texts"))
+        Files.writeString(root.resolve("texts/en.json"), "{}")
+        val created = world()
+        val neutral =
+            LobbyModule(
+                fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
+                createWorld = { created },
+            )
+        val expected =
+            assertThrows(IllegalArgumentException::class.java) { neutral.install(SceneContext()) }
+        val repeated = world()
+        val configured =
+            LobbyModule(
+                fatalStop = {},
+                configuration =
+                    LobbyConfiguration.capture(mapOf("GROUNDS_NPC_CONTENT" to ""), null),
+                createWorld = { repeated },
+            )
+        val actual =
+            assertThrows(IllegalArgumentException::class.java) {
+                configured.install(SceneContext())
+            }
+        assertEquals(expected.message, actual.message)
+        assertFalse(MinecraftServer.getInstanceManager().instances.contains(repeated.instance))
+        assertNull(MinecraftServer.getCommandManager().getCommand("spawn"))
+    }
+
+    @Test
     fun `partial authored sidecars prevent readiness before commands even without scene`() {
         Files.createDirectories(root.resolve("texts"))
         Files.writeString(root.resolve("texts/en.json"), "{}")
         val context = SceneContext()
-        val module = LobbyModule(fatalStop = {}, lodEnvironment = emptyMap(), createWorld = ::world)
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
+                createWorld = ::world,
+            )
         try {
             assertThrows(IllegalArgumentException::class.java) { module.install(context) }
             assertNull(MinecraftServer.getCommandManager().getCommand("spawn"))
@@ -65,6 +178,7 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = { fatal.countDown() },
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
                 createWorld = ::world,
                 createRuntime = { creation },
             )
@@ -86,6 +200,7 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
                 createWorld = ::world,
                 createRuntime = {
                     CompletableFuture.completedFuture(SceneRuntimeCreationResult.Success(runtime))
@@ -105,7 +220,8 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = {},
-                lodEnvironment = mapOf("GROUNDS_DIALOGUE_DISTRIBUTION" to ""),
+                configuration =
+                    LobbyConfiguration.capture(mapOf("GROUNDS_DIALOGUE_DISTRIBUTION" to ""), null),
                 createWorld = ::world,
             )
         try {
@@ -121,7 +237,12 @@ class LobbyModuleLifecycleTest {
     fun `selected navigator action requires the installed service before registration`() {
         writeScene()
         val context = SceneContext()
-        val module = LobbyModule(fatalStop = {}, createWorld = ::world)
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
+                createWorld = ::world,
+            )
         try {
             val failure =
                 assertThrows(IllegalStateException::class.java) { module.install(context) }
@@ -141,6 +262,7 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
                 createWorld = ::world,
                 createRuntime = {
                     request = it
@@ -181,6 +303,7 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
                 createWorld = { world },
                 createRuntime = {
                     request = it
@@ -285,7 +408,12 @@ class LobbyModuleLifecycleTest {
             }
         )
         val context = SceneContext()
-        val module = LobbyModule(fatalStop = {}, createWorld = { created })
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
+                createWorld = { created },
+            )
         try {
             assertThrows(Exception::class.java) { module.install(context) }
             assertFalse(MinecraftServer.getInstanceManager().instances.contains(created.instance))
@@ -364,7 +492,7 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = { fatal = true },
-                lodEnvironment = environment,
+                configuration = LobbyConfiguration.capture(environment, null),
                 createWorld = { created },
                 createRuntime = {
                     requested = it
@@ -454,7 +582,11 @@ class LobbyModuleLifecycleTest {
         val module =
             LobbyModule(
                 fatalStop = {},
-                lodEnvironment = mapOf("GROUNDS_DIALOGUE_BINDING_SHA256" to ""),
+                configuration =
+                    LobbyConfiguration.capture(
+                        mapOf("GROUNDS_DIALOGUE_BINDING_SHA256" to ""),
+                        null,
+                    ),
                 createWorld = { created },
             )
         try {
@@ -502,7 +634,11 @@ class LobbyModuleLifecycleTest {
     @Test
     fun `install registers spawn command and stop unregisters it`() {
         val commandManager = MinecraftServer.getCommandManager()
-        val module = LobbyModule(fatalStop = {})
+        val module =
+            LobbyModule(
+                fatalStop = {},
+                configuration = LobbyConfiguration.capture(emptyMap(), null),
+            )
         assertNull(commandManager.getCommand("spawn"))
 
         try {

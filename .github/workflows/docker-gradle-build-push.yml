@@ -69,6 +69,8 @@ jobs:
                   "repoScope": False,
                   "ssoRequired": False,
                   "rateLimitExhausted": False,
+                  "ownerCheckAvailable": False,
+                  "ownerIsGroundsBot": False,
                   "permissionsAvailable": False,
                   "pull": False,
               }
@@ -96,6 +98,11 @@ jobs:
                       result["repoScope"] = "repo" in scopes
                       result["ssoRequired"] = headers.get("X-GitHub-SSO", "").split(";", 1)[0].strip().lower() == "required"
                       result["rateLimitExhausted"] = headers.get("X-RateLimit-Remaining") == "0"
+                      if path == "/user" and response.code == 200:
+                          data = json.loads(response.read(65537))
+                          login = data.get("login") if isinstance(data, dict) else None
+                          result["ownerCheckAvailable"] = isinstance(login, str) and bool(login)
+                          result["ownerIsGroundsBot"] = result["ownerCheckAvailable"] and login.casefold() == "grounds-bot"
                       if repository and response.code == 200:
                           data = json.loads(response.read(65537))
                           permissions = data.get("permissions") if isinstance(data, dict) else None
@@ -126,7 +133,7 @@ jobs:
                   fields = ["resource=" + resource, "status=" + str(result["status"])]
                   keys = ["ssoRequired", "rateLimitExhausted"]
                   if resource == "credential":
-                      keys.extend(["scopeHeaderAvailable", "packagesReadScope", "repoScope"])
+                      keys.extend(["scopeHeaderAvailable", "packagesReadScope", "repoScope", "ownerCheckAvailable", "ownerIsGroundsBot"])
                   if repository:
                       keys.extend(["permissionsAvailable", "pull"])
                   fields.extend(key + "=" + flag(result[key]) for key in keys)
@@ -137,7 +144,9 @@ jobs:
               main()
 
   reusable:
-    uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@main
+    uses: groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@346475e0747132ea9b9b83e6fe41a4c705a821dd
+    with:
+      packages-username: grounds-bot
     secrets:
       # Read-only, and only for resolving plugin-chat-minestom: its Maven
       # package is owned by the private plugin-chat repo, and this job's
