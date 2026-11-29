@@ -16,14 +16,11 @@ import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.*
 import gg.grounds.minestom.lobby.scene.LobbySceneHost
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
-import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMap
-import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.minestom.lobby.world.LobbyPinWatcher
-import gg.grounds.minestom.lobby.world.LobbyRepin
+import gg.grounds.minestom.lobby.world.LobbyPinWatcherSetup
 import gg.grounds.minestom.lobby.world.LobbyTerrain
 import gg.grounds.minestom.lobby.world.LobbyWorld
-import gg.grounds.minestom.lobby.world.MapDistribution
 import gg.grounds.modules.get
 import gg.grounds.permissions.Permissions
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
@@ -33,8 +30,6 @@ import gg.grounds.scene.minestom.SceneRuntimeCreationResult
 import gg.grounds.scene.minestom.SceneRuntimeFactory
 import gg.grounds.scene.minestom.SceneRuntimeRequest
 import io.micrometer.core.instrument.MeterRegistry
-import io.nats.client.Nats
-import io.nats.client.Options
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
 import net.minestom.server.MinecraftServer
@@ -217,7 +212,14 @@ internal class LobbyModule(
         setup.registerPackOffer(node)
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
-        watchPins(loaded, ctx)
+        pinWatcher =
+            LobbyPinWatcherSetup.start(
+                loaded,
+                configuration.pinWatcher,
+                configuration.mapDistribution,
+                // Looked up when needed: the Agones module may install after this one.
+                retirement = { ctx.services.get<GameServerRetirement>() },
+            )
 
         logger.info(
             "Installed lobby module successfully (serverType={}, environment={})",
@@ -230,43 +232,6 @@ internal class LobbyModule(
         // GroundsServer invokes module start only after MinecraftServer.start has enabled ticks.
         sceneHost?.start()
         developmentSetup?.start(sceneHost)
-    }
-
-    /**
-     * Retires this lobby when its map is re-pinned; see [LobbyRepin]. Only a published map can be
-     * re-pinned: a lobby on the image's baked-in world got there because the map service was
-     * unreachable, and retiring it would only start another one that cannot reach it either.
-     */
-    private fun watchPins(loaded: LoadedLobbyMap, ctx: GroundsServerContext) {
-        val source = loaded.source as? LobbyMapSource.Published ?: return
-        val natsUrl = configuration.pinWatcher.natsUrl
-        if (natsUrl.isNullOrBlank()) {
-            logger.info(
-                "Lobby map pin watcher disabled (map={}, reason=nats_unset)",
-                source.address,
-            )
-            return
-        }
-        val distribution = MapDistribution(configuration.mapDistribution)
-        pinWatcher =
-            LobbyPinWatcher.start(
-                source = source,
-                subject = "maps.pins.${distribution.environment}",
-                pinnedOnCdn = { distribution.pinnedDigest(source.address) },
-                // Looked up when needed: the Agones module may install after this one.
-                retire = {
-                    ctx.services.get<GameServerRetirement>()?.retire()
-                        ?: logger.warn(
-                            "Lobby map retirement unavailable (map={}, reason=service_missing)",
-                            source.address,
-                        )
-                },
-                connect = {
-                    Nats.connectReconnectOnConnect(
-                        Options.Builder().server(natsUrl).connectionName("lobby-pins").build()
-                    )
-                },
-            )
     }
 
     override fun stop() {

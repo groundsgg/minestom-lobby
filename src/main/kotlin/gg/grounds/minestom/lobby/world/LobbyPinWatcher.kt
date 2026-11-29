@@ -35,11 +35,7 @@ private constructor(
             pinnedOnCdn: () -> String?,
             retire: () -> Unit,
             connect: () -> Connection,
-            createScheduler: () -> ScheduledExecutorService = {
-                Executors.newSingleThreadScheduledExecutor { task ->
-                    Thread(task, "grounds-lobby-repin").apply { isDaemon = true }
-                }
-            },
+            createScheduler: () -> ScheduledExecutorService = LobbyPinWatcher::createScheduler,
         ): LobbyPinWatcher {
             val repin = LobbyRepin(source, pinnedOnCdn, retire, createScheduler())
             var connection: Connection? = null
@@ -55,6 +51,11 @@ private constructor(
                 throw failure
             }
         }
+
+        fun createScheduler(): ScheduledExecutorService =
+            Executors.newSingleThreadScheduledExecutor { task ->
+                Thread(task, "grounds-lobby-repin").apply { isDaemon = true }
+            }
 
         /** Attempt every release, retaining the startup/first close failure and interruption. */
         private fun cleanup(
