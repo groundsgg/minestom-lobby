@@ -58,20 +58,43 @@ class GuideSpeechOutputTest {
 
     @Test
     fun `optional output failures never interrupt speech lifecycle`() {
-        val output =
-            GuideSpeechOutput(
-                { true },
-                { false },
-                { throw IllegalStateException() },
-                { throw IllegalStateException() },
-                { throw IllegalStateException() },
-                bank = testGuideVoiceBank(),
-            )
-        assertDoesNotThrow {
-            output.beginSpeech(testSpeechContext(entered = System.nanoTime() - 35_000_000L))
-            output.reveal("a", 1)
-            output.stop(false)
-            output.close()
+        for (failPlay in listOf(true, false)) {
+            var plays = 0
+            var preparations = 0
+            var silences = 0
+            val output =
+                GuideSpeechOutput(
+                    { true },
+                    { false },
+                    {
+                        preparations++
+                        throw IllegalStateException("optional preparation unavailable")
+                    },
+                    {
+                        plays++
+                        if (failPlay) throw IllegalStateException("optional playback unavailable")
+                    },
+                    {
+                        silences++
+                        throw IllegalStateException("optional silence unavailable")
+                    },
+                    bank = testGuideVoiceBank(),
+                )
+            try {
+                assertDoesNotThrow {
+                    output.beginSpeech(testSpeechContext(entered = System.nanoTime() - 35_000_000L))
+                    output.reveal("a", 1)
+                }
+                assertEquals(1, plays)
+                assertEquals(if (failPlay) 0 else 1, preparations)
+                assertEquals(0, silences)
+                assertDoesNotThrow { output.stop(false) }
+                assertEquals(if (failPlay) 0 else 1, silences)
+                assertDoesNotThrow { output.close() }
+                assertEquals(if (failPlay) 0 else 1, silences)
+            } finally {
+                output.close()
+            }
         }
     }
 
