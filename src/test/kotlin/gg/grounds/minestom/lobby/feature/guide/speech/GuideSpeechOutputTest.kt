@@ -339,10 +339,8 @@ class GuideSpeechOutputTest {
         var reduced: Boolean = false,
         talkMillis: Int = 600,
         moodMillis: Int = 500,
-        draws: List<Int> = emptyList(),
         voiceBank: GuideVoiceBank = testGuideVoiceBank(talkMillis, moodMillis),
     ) {
-        private val draws = java.util.ArrayDeque(draws)
         val onsets = mutableListOf<Long>()
         val voices = mutableListOf<GuideVoice>()
         val stoppedKeys = mutableListOf<String>()
@@ -389,11 +387,6 @@ class GuideSpeechOutputTest {
                     stops++
                 },
                 { now },
-                { range ->
-                    val value = this.draws.pollFirst() ?: range.first
-                    assertTrue(value in range, "Unexpected rhythm draw $value for $range")
-                    value
-                },
                 { range ->
                     when (range) {
                         965..1035 -> pitch

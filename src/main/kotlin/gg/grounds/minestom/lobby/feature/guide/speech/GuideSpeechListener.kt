@@ -18,7 +18,6 @@ internal class GuideSpeechListener(
     bank: GuideVoiceBank,
     graphemeDelay: Duration,
     clock: () -> Long = System::nanoTime,
-    randomInt: (IntRange) -> Int = { it.random() },
     voiceRandomInt: (IntRange) -> Int = { it.random() },
 ) : MinestomDialogueTimedSpeechListener, AutoCloseable {
     private val connection = player.playerConnection
@@ -71,7 +70,6 @@ internal class GuideSpeechListener(
                         )
                 },
                 clock = clock,
-                randomInt = randomInt,
                 voiceRandomInt = voiceRandomInt,
                 bank = bank,
             )

@@ -44,7 +44,6 @@ class GuideSpeechListenerTest {
                     Duration.ofMillis(35),
                     { now },
                     { it.first },
-                    { it.first },
                 )
             val speaker =
                 MinestomSpeakerBinding("test", fixture.instance) {

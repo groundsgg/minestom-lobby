@@ -72,7 +72,6 @@ class GuideSpeechPlanTest {
                             { played += now to it },
                             {},
                             { now },
-                            { it.first },
                             { range ->
                                 if (range.first == 0 && range.last == Int.MAX_VALUE) seed
                                 else range.first
@@ -132,7 +131,6 @@ class GuideSpeechPlanTest {
                 {},
                 { now },
                 { it.first },
-                { it.first },
                 testTimedGuideVoiceBank(),
             )
         output.reveal("orphan callback", 1)
@@ -164,7 +162,6 @@ class GuideSpeechPlanTest {
                 { played += it },
                 {},
                 { now },
-                { it.first },
                 { it.first },
                 testTimedGuideVoiceBank(),
             )
@@ -213,7 +210,6 @@ class GuideSpeechPlanTest {
                         { played += now to it },
                         {},
                         { now },
-                        { it.first },
                         { range ->
                             if (range.first == 0 && range.last == Int.MAX_VALUE) {
                                 seedDraws++
