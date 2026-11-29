@@ -1,5 +1,6 @@
 package gg.grounds.minestom.lobby.scene
 
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.npc.core.animation.NpcPoseSampler
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.scene.format.*
@@ -25,7 +26,7 @@ class LicensedNpcBundleTest {
                 lobbySceneFixture(assets, Vec3(30.0, 140.0, 30.0), Vec3(32.0, 140.0, 30.0)),
                 assets,
             )
-        val renderers = LobbySceneRenderers(assets)
+        val renderers = guideSceneRenderers(assets)
         for (npc in
             scene.elements.filterIsInstance<Npc>().filter { it.id.value.startsWith("queue-") }) {
             RendererFixture().use { fixture ->

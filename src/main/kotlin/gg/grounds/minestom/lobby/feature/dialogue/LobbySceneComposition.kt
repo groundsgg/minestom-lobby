@@ -4,6 +4,7 @@ import gg.grounds.lobby.LobbyNavigatorService
 import gg.grounds.lobby.LobbyQueueService
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.runtimeRequest
+import gg.grounds.minestom.lobby.scene.withDialogueLabels
 import gg.grounds.modules.ServiceRegistry
 import gg.grounds.modules.get
 import gg.grounds.scene.minestom.SceneRuntimeRequest
@@ -58,7 +59,12 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                     authoredEntries = entries,
                 )
             try {
-                val labeled = prepared.withDialogueLabels(owner, bindings)
+                val labeled =
+                    prepared.withDialogueLabels(
+                        bindings.associate { it.elementId to it.position },
+                        { elementId -> owner.npcDialogueViewers(elementId) },
+                        owner::captureGuideRenderers,
+                    )
                 return LobbySceneComposition(
                     labeled.runtimeRequest(instance, services, owner),
                     owner,
@@ -104,7 +110,13 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                     )
             try {
                 val labeled =
-                    if (owner == null) prepared else prepared.withDialogueLabels(owner, bindings)
+                    if (owner == null) prepared
+                    else
+                        prepared.withDialogueLabels(
+                            bindings.associate { it.elementId to it.position },
+                            { elementId -> owner.npcDialogueViewers(elementId) },
+                            owner::captureGuideRenderers,
+                        )
                 return LobbySceneComposition(
                     labeled.runtimeRequest(instance, services, owner),
                     owner,

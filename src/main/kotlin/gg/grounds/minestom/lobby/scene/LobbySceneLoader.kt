@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.scene
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueFileSnapshot
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
@@ -22,7 +23,8 @@ internal data class PreparedLobbyScene(
 
 internal class LobbySceneLoader(
     private val assets: AssetCatalog = GroundsAssetCatalog.catalog,
-    private val renderers: SceneAssetRendererRegistry = LobbySceneRenderers(assets),
+    // This application loader default composes the Guide policy, including private Java tools.
+    private val renderers: SceneAssetRendererRegistry = guideSceneRenderers(assets),
 ) {
     fun load(map: LoadedLobbyMap): PreparedLobbyScene? {
         val file = map.root.resolve("scene.json")

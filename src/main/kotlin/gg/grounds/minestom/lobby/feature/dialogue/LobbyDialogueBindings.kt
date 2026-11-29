@@ -3,9 +3,7 @@ package gg.grounds.minestom.lobby.feature.dialogue
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
-import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
-import gg.grounds.minestom.lobby.scene.StageDialogueLabel
 import gg.grounds.scene.format.*
 import net.minestom.server.coordinate.Pos
 
@@ -90,78 +88,3 @@ internal fun PreparedLobbyScene.dialogueBindings(
                 "Duplicate lobby dialogue binding"
             }
         }
-
-/** Replace only dialogue NPC labels with per-player visibility. */
-internal fun PreparedLobbyScene.withDialogueLabels(
-    owner: LobbyDialogues,
-    bindings: List<LobbyDialogueBinding>,
-): PreparedLobbyScene {
-    var registry = renderers
-    var document = scene
-    for (binding in bindings) {
-        val npc = scene.elements.filterIsInstance<Npc>().single { it.id == binding.elementId }
-        val text = npc.label ?: continue
-        val offset = npc.labelOffset
-        val transform = npc.transform
-        val scaled =
-            net.minestom.server.coordinate
-                .Vec(
-                    offset.x * transform.scale.x,
-                    offset.y * transform.scale.y,
-                    offset.z * transform.scale.z,
-                )
-                .rotateAroundZ(Math.toRadians(transform.rotation.roll))
-                .rotateAroundX(Math.toRadians(transform.rotation.pitch))
-                .rotateAroundY(Math.toRadians(transform.rotation.yaw))
-        registry =
-            StageDialogueLabel(npc.id, text, binding.position.add(scaled)).renderers(
-                registry,
-                npc.body,
-            ) {
-                owner.npcDialogueViewers(npc.id)
-            }
-        document =
-            SceneDocument(
-                document.schemaVersion,
-                document.id,
-                document.metadata,
-                document.catalogs,
-                document.groups,
-                document.elements.map { element ->
-                    if (element !== npc) element
-                    else
-                        Npc(
-                            npc.id,
-                            npc.group,
-                            npc.transform,
-                            npc.visible,
-                            npc.activation,
-                            npc.body,
-                            null,
-                            npc.labelOffset,
-                            npc.look,
-                            npc.initialAnimation,
-                            npc.interactionBounds,
-                            npc.proximity,
-                            npc.bindings,
-                            npc.collision,
-                        )
-                },
-            )
-    }
-    var captured = owner.captureGuideRenderers(registry)
-    GroundsNpcModelSource.rendererSnapshot(renderers)
-        ?.takeIf { it.effectiveScene === scene }
-        ?.let { provenance ->
-            captured =
-                GroundsNpcModelSource.remember(
-                    captured,
-                    GroundsNpcModelSource.RendererSnapshot(
-                        provenance.content,
-                        provenance.sourcePin,
-                        document,
-                    ),
-                )
-        }
-    return copy(scene = document, renderers = captured)
-}

@@ -2,10 +2,10 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.lobby.GroundsPluginLobbyProvider
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.integration.NpcAddonBinding
 import gg.grounds.minestom.lobby.scene.GroundsNpcModelSource
 import gg.grounds.minestom.lobby.scene.LobbySceneLoader
-import gg.grounds.minestom.lobby.scene.LobbySceneRenderers
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.modules.ServiceRegistry
@@ -188,7 +188,7 @@ object LobbyDialogueProfileExport {
             instance = MinecraftServer.getInstanceManager().createInstanceContainer()
             val prepared =
                 requireNotNull(
-                    LobbySceneLoader(assets, LobbySceneRenderers(assets, content.models))
+                    LobbySceneLoader(assets, guideSceneRenderers(assets, content.models))
                         .load(LoadedLobbyMap(snapshot, LobbyMapSource.Local(snapshot)))
                 ) {
                     "Selected scene is missing"

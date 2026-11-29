@@ -1,6 +1,7 @@
 package gg.grounds.minestom.lobby.scene
 
 import gg.grounds.lobby.scene.LobbySceneCatalogs
+import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.world.LoadedLobbyMap
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
@@ -262,7 +263,7 @@ class LobbySceneLoaderTest {
         val neutral = GroundsNpcModelSource.load(catalog, null)
         assertTrue(neutral.isEmpty())
         assertTrue(
-            rejected(LobbySceneLoader(catalog, LobbySceneRenderers(catalog, neutral)))
+            rejected(LobbySceneLoader(catalog, guideSceneRenderers(catalog, neutral)))
                 .contains(body.value)
         )
     }
