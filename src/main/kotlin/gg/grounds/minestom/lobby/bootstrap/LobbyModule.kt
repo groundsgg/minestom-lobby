@@ -2,9 +2,7 @@ package gg.grounds.minestom.lobby.bootstrap
 
 import gg.grounds.GameServerRetirement
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
-import gg.grounds.minestom.lobby.development.NpcDemoPack
-import gg.grounds.minestom.lobby.development.StageNpcDemoAccess
-import gg.grounds.minestom.lobby.development.StageNpcDemoCommand
+import gg.grounds.minestom.lobby.development.LobbyDevelopmentSetup
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePreparation
@@ -42,7 +40,6 @@ import java.util.concurrent.TimeUnit
 import net.minestom.server.MinecraftServer
 import net.minestom.server.event.Event
 import net.minestom.server.event.EventNode
-import net.minestom.server.event.player.AsyncPlayerConfigurationEvent
 import net.minestom.server.thread.MinestomThread
 import org.slf4j.LoggerFactory
 
@@ -63,20 +60,19 @@ internal class LobbyModule(
     private var world: LobbyMap? = null
     private var lodPilot: AutoCloseable? = null
     private var pinWatcher: LobbyPinWatcher? = null
-    private var demoAccess: StageNpcDemoAccess? = null
-    private var demoCommand: StageNpcDemoCommand? = null
-    private var nativeSolidPocs = emptyList<gg.grounds.minestom.lobby.development.NativeSolidPoc>()
+    private var developmentSetup: LobbyDevelopmentSetup? = null
 
     override val id: String = "grounds.lobby"
 
     override fun install(ctx: GroundsServerContext) {
         val development = configuration.developmentSettings()
-        val demoEnabled = development.npcDemoEnabled
-        val nativeSolidEnabled = development.nativeSolidEnabled
         val content = GroundsNpcModelSource.configured(configuration.npcContent)
         val demoPack =
-            if (demoEnabled) NpcDemoPack.configured(configuration.npcAddonSelection(), content)
-            else null
+            LobbyDevelopmentSetup.configurePack(
+                development,
+                configuration::npcAddonSelection,
+                content,
+            )
         val created = createWorld()
         world = created
         val (instanceContainer, spawn, loaded) = created
@@ -166,17 +162,8 @@ internal class LobbyModule(
                     fatalStop,
                 )
             }
-        if (nativeSolidEnabled) {
-            val stations =
-                prepared!!.scene.elements.filterIsInstance<gg.grounds.scene.format.Npc>().filter {
-                    it.id.value in gg.grounds.minestom.lobby.development.NATIVE_SOLID_DEMO_IDS
-                }
-            require(stations.size == 3) { "Native SOLID demo stations missing" }
-            nativeSolidPocs =
-                stations.map {
-                    gg.grounds.minestom.lobby.development.NativeSolidPoc(instanceContainer, it)
-                }
-        }
+        val setup = LobbyDevelopmentSetup(development, instanceContainer, prepared?.scene, demoPack)
+        developmentSetup = setup
         sceneHost = host
         if (prepared != null)
             logger.info(
@@ -193,23 +180,12 @@ internal class LobbyModule(
                 prepared.identity.sceneId.value,
                 prepared.identity.mapVersion,
             )
-        val demo =
-            if (demoEnabled)
-                StageNpcDemoAccess(
-                    instanceContainer,
-                    prepared
-                        ?.scene
-                        ?.elements
-                        ?.filterIsInstance<gg.grounds.scene.format.Npc>()
-                        ?.single { it.id.value == "demo-hands" },
-                ) { player ->
-                    ctx.services
-                        .get<Permissions>()
-                        ?.hasPermission(player.uuid, "grounds.scene.edit") == true
-                }
-            else null
-        demoAccess = demo
-        val command = SpawnCommand(spawn) { demo?.restore(it) }
+        val restoreDemo =
+            setup.prepareAccess { player ->
+                ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
+                    true
+            }
+        val command = SpawnCommand(spawn, restoreDemo)
         MinecraftServer.getCommandManager().register(command)
         spawnCommand = command
 
@@ -235,22 +211,10 @@ internal class LobbyModule(
                     { ctx.services.get<Permissions>() },
                     { ctx.services.get<MeterRegistry>() },
                 )
-        if (demo != null) {
-            val testCommand = StageNpcDemoCommand(demo)
-            MinecraftServer.getCommandManager().register(testCommand)
-            demoCommand = testCommand
-            demo.register(node)
-        }
+        setup.registerDemo(node)
         if (host == null) LobbyEvents.register(node, instanceContainer, spawn)
         else LobbyEvents.register(node, instanceContainer, spawn, host.ready) { host.isClosed }
-        if (demo != null) {
-            val pack = requireNotNull(demoPack)
-            // Minestom waits for the request's future before completing configuration.
-            node.addListener(AsyncPlayerConfigurationEvent::class.java) {
-                if (it.spawningInstance === instanceContainer && it.player.isOnline)
-                    pack.offer(it.player)
-            }
-        }
+        setup.registerPackOffer(node)
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
         watchPins(loaded, ctx)
@@ -265,20 +229,7 @@ internal class LobbyModule(
     override fun start() {
         // GroundsServer invokes module start only after MinecraftServer.start has enabled ticks.
         sceneHost?.start()
-        nativeSolidPocs.forEach { probe ->
-            sceneHost!!
-                .ready
-                .thenCompose { probe.start() }
-                .whenComplete { _, error ->
-                    if (error != null) logger.warn("Native SOLID probe could not start", error)
-                    else
-                        logger.info(
-                            "Native SOLID probe ready (station={}, cubes={})",
-                            probe.stationId,
-                            probe.cubes.size,
-                        )
-                }
-        }
+        developmentSetup?.start(sceneHost)
     }
 
     /**
@@ -331,12 +282,8 @@ internal class LobbyModule(
             }
         runCatching { lodPilot?.close() }.onFailure { logger.warn("LOD pilot shutdown failed") }
         lodPilot = null
-        nativeSolidPocs.forEach { it.close() }
-        nativeSolidPocs = emptyList()
-        demoCommand?.let(MinecraftServer.getCommandManager()::unregister)
-        demoCommand = null
-        demoAccess?.close()
-        demoAccess = null
+        developmentSetup?.close()
+        developmentSetup = null
         // Close the admission gate first, even if an event already captured our listener node.
         val cleanup = sceneHost?.closeAsync()?.toCompletableFuture()
         eventNode?.let(MinecraftServer.getGlobalEventHandler()::removeChild)
