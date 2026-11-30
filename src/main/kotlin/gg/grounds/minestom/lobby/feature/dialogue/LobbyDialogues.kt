@@ -300,11 +300,23 @@ internal class LobbyDialogues(
                     ("npcSpeakerLabelStartHeight" to
                         (position.y() - session.binding.position.y()).toString())
         return PresentationPreferences(
-            base.surfaceKey,
-            base.graphemeDelay,
-            if (position == null) base.reducedMotion else motionReduced,
-            nameplateEffects,
-        )
+                base.surfaceKey,
+                base.graphemeDelay,
+                if (position == null) base.reducedMotion else motionReduced,
+                nameplateEffects,
+            )
+            .withMessageDurations(
+                if (authoredContract != null) emptyMap()
+                else
+                    utterances
+                        ?.messageDurations(
+                            session.binding.dialogue,
+                            session.binding.speaker,
+                            contents.getValue(session.binding.dialogue).texts.locales,
+                            contents.getValue(session.binding.dialogue).definition.nodes,
+                        )
+                        .orEmpty()
+            )
     }
 
     private fun speechListener(

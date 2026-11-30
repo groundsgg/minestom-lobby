@@ -77,6 +77,65 @@ class GuideUtteranceCatalogueTest {
     }
 
     @Test
+    fun `typing durations only cover canonical nodes with matching bundled translations and graph`() {
+        val catalogue = checkNotNull(GuideUtteranceCatalogue.load(assets()))
+        val texts =
+            mapOf(
+                "de" to nodes.keys.associateWith { "Deutsch $it" },
+                "en" to nodes.keys.associateWith { "English $it" },
+            )
+        val graph =
+            nodes.entries.associate { (key, node) ->
+                node to
+                    gg.grounds.dialogue.core.definition.DialogueDefinition.Message(
+                        "guide",
+                        key,
+                        null,
+                        emptyList(),
+                        "end",
+                    )
+            }
+        fun durations(
+            dialogue: String = "grounds:lobby-guide",
+            speaker: String = "guide",
+            translated: Map<String, Map<String, String>> = texts,
+            actualNodes: Map<String, gg.grounds.dialogue.core.definition.DialogueDefinition.Node> =
+                graph,
+        ) = catalogue.messageDurations(dialogue, speaker, translated, actualNodes)
+        assertEquals(nodes.values.toSet(), durations().keys)
+        assertTrue(durations().values.all { it == java.time.Duration.ofSeconds(3) })
+        assertTrue(durations(dialogue = "authored:guide").isEmpty())
+        assertTrue(durations(speaker = "mechanic").isEmpty())
+        val changed = texts + ("de" to (texts.getValue("de") + ("welcome" to "Changed meaning")))
+        assertFalse(durations(translated = changed).containsKey("start"))
+        assertEquals(5, durations(translated = changed).size)
+        assertTrue(durations(translated = emptyMap()).isEmpty())
+        for (changedNode in
+            listOf(
+                gg.grounds.dialogue.core.definition.DialogueDefinition.Message(
+                    "guide",
+                    "travel",
+                    null,
+                    emptyList(),
+                    "end",
+                ),
+                gg.grounds.dialogue.core.definition.DialogueDefinition.Message(
+                    "mechanic",
+                    "welcome",
+                    null,
+                    emptyList(),
+                    "end",
+                ),
+                gg.grounds.dialogue.core.definition.DialogueDefinition.End("completed"),
+            )) {
+            val result = durations(actualNodes = graph + ("start" to changedNode))
+            assertFalse(result.containsKey("start"))
+            assertEquals(5, result.size)
+        }
+        assertFalse(durations(actualNodes = graph - "start").containsKey("start"))
+    }
+
+    @Test
     fun `different story role source text or missing locale never gets unrelated speech`() {
         val catalogue = checkNotNull(GuideUtteranceCatalogue.load(assets()))
         assertNull(catalogue.resolve("authored:guide", "guide", "start", "de", "Deutsch welcome"))
