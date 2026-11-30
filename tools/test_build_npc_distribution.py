@@ -392,6 +392,32 @@ class CompiledContentReuseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             distribution.verify_compiled_source_provenance(generated, expected, wrong)
 
+    def test_default_cli_passes_the_compatible_runtime_version_to_the_real_build_command(self):
+        self.reuse_fixture()
+        (self.root / 'scene.json').write_text(json.dumps({'catalogs': {'assets': {'version': '1.2.3'}}}))
+        (self.root / 'new-importer.jar').write_bytes(b'unused provided importer')
+        probe = self.root / 'build-command.json'
+        def snapshot(directory, commit, target):
+            target.mkdir()
+            if target.name == 'host':
+                wrapper = target / 'gradlew'
+                wrapper.write_text('#!/usr/bin/python3\nimport json,sys\nfrom pathlib import Path\n' +
+                    'Path(' + repr(str(probe)) + ').write_text(json.dumps(sys.argv[1:]))\nsys.exit(42)\n')
+                wrapper.chmod(0o700)
+        for override, expected in ((None, '2.1.0'), ('operator-selected', 'operator-selected')):
+            with self.subTest(override=override):
+                arguments = self.arguments() + (['--npc-version', override] if override else [])
+                with mock.patch('sys.argv', ['build_npc_distribution.py', *arguments]), \
+                        mock.patch.object(distribution, 'verify_checkout'), \
+                        mock.patch.object(distribution, 'snapshot_checkout', side_effect=snapshot), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(subprocess.CalledProcessError) as failure:
+                        distribution.main()
+                self.assertEqual(failure.exception.returncode, 42)
+                command = json.loads(probe.read_text())
+                self.assertIn('-PnpcVersion=' + expected, command)
+                self.assertFalse(self.output.exists())
+
     def test_default_generation_does_not_require_or_select_retained_content(self):
         self.reuse_fixture()
         arguments = self.arguments()
@@ -694,18 +720,62 @@ class DialogueDistributionTest(unittest.TestCase):
                 distribution.finalize_distribution(self.root, output, receipt)
         self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
 
+    def refuse_staged_rebinding(self, role, export):
+        self.fixture(); inputs = self.root / 'inputs'; inputs.mkdir()
+        roles = ('serverContent', 'catalog', 'addon')
+        pins = {name: self.pin(name) for name in roles}
+        snapshots = {}
+        for name in roles:
+            copied = inputs / name
+            distribution.shutil.copyfile(self.root / self.names[name], copied)
+            snapshots[name] = copied
+        (self.root / self.names[role]).write_bytes(b'changed before receipt construction')
+        # This recreates the bug: output-derived receipt pins agree with the changed staged file.
+        receipt = self.qualified_receipt(); receipt['reusedCompiledContent'] = True
+        selected = None
+        if export:
+            selected = inputs / 'selected'; selected.mkdir()
+            (selected / 'scene.json').write_bytes(self.scene)
+        output = self.root.with_name(self.root.name + '-published')
+        self.addCleanup(distribution.shutil.rmtree, output, ignore_errors=True)
+        with mock.patch.object(distribution.subprocess, 'run',
+                               side_effect=AssertionError('Rebound original assets reached exporter')):
+            with self.assertRaises(ValueError):
+                distribution.finalize_distribution(self.root, output, receipt, selected,
+                    self.scene_sha if export else None, reused_inputs=({'pins': pins}, snapshots))
+        self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
+
+    def test_changed_staged_content_cannot_be_rebound_by_receipt_without_profile(self):
+        self.refuse_staged_rebinding('serverContent', False)
+
+    def test_changed_staged_catalog_cannot_be_rebound_by_receipt_without_profile(self):
+        self.refuse_staged_rebinding('catalog', False)
+
+    def test_changed_staged_content_cannot_be_rebound_by_receipt_with_profile(self):
+        self.refuse_staged_rebinding('serverContent', True)
+
+    def test_changed_staged_catalog_cannot_be_rebound_by_receipt_with_profile(self):
+        self.refuse_staged_rebinding('catalog', True)
+
     def test_exporter_cannot_modify_the_snapshotted_prior_asset_receipt(self):
         self.fixture(); inputs = self.root / 'inputs'; inputs.mkdir()
         selected = inputs / 'selected'; selected.mkdir(); (selected / 'scene.json').write_bytes(self.scene)
         prior = inputs / 'asset-receipt.json'; prior.write_text('{"qualified":true}')
         pin = {'sha256': hashlib.sha256(prior.read_bytes()).hexdigest(), 'size': prior.stat().st_size}
-        reuse = {'pins': {'assetReceipt': pin}}
+        pins = {'assetReceipt': pin}
+        snapshots = {'assetReceipt': prior}
+        for role in ('serverContent', 'catalog', 'addon'):
+            pins[role] = self.pin(role)
+            copied = inputs / role
+            distribution.shutil.copyfile(self.root / self.names[role], copied)
+            snapshots[role] = copied
+        reuse = {'pins': pins}
         output = self.root / 'out'
         def exporter(*args, **kwargs): prior.write_text('{"qualified":false}')
         with mock.patch.object(distribution.subprocess, 'run', side_effect=exporter):
             with self.assertRaisesRegex(ValueError, 'changed'):
                 distribution.finalize_distribution(self.root, output, self.qualified_receipt(), selected,
-                    self.scene_sha, reused_inputs=(reuse, {'assetReceipt': prior}))
+                    self.scene_sha, reused_inputs=(reuse, snapshots))
         self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
 
     def test_exporter_failure_does_not_publish_receipt_or_output(self):

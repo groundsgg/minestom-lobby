@@ -380,7 +380,9 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
     receipt = dict(receipt)
     if reused_inputs is not None:
         verify_reused_inputs(*reused_inputs)
-    if dialogue_scene is not None or receipt.get('reusedCompiledContent') is True:
+    verify_publication = (dialogue_scene is not None or receipt.get('reusedCompiledContent') is True or
+                          reused_inputs is not None)
+    if verify_publication:
         # Freeze the earlier Stage/catalog qualification checkpoint, independently of export metadata.
         qualified_inputs = {
             'executable': {'sha256': receipt['jarSha256']},
@@ -388,6 +390,14 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
             'addon': {'sha256': receipt['addonSha256'], 'sha1': receipt['addonSha1']},
             'catalog': {'sha256': receipt['catalog']['sha256'], 'size': receipt['catalog']['size']},
         }
+        if reused_inputs is not None:
+            # Output-derived receipt hashes cannot replace the original validated CLI cohort.
+            for role in ('serverContent', 'catalog', 'addon'):
+                original = dict(reused_inputs[0]['pins'][role])
+                require_contract(all(type(value) is type(original.get(key)) and value == original[key]
+                                     for key, value in qualified_inputs[role].items()),
+                                 'Reused asset receipt differs from original input pin: ' + role)
+                qualified_inputs[role] = original
         def verify_qualified_inputs():
             for role, expected in qualified_inputs.items():
                 actual = file_pin(staging / DIALOGUE_FILES[role], addon=role == 'addon')
@@ -413,7 +423,7 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
     if dialogue_scene is not None:
         require_contract(verify_dialogue_profile(staging, expected_scene_sha256, host_contract=host_contract) == receipt['dialogueProfile'],
                          'Dialogue profile changed before publication')
-    if dialogue_scene is not None or receipt.get('reusedCompiledContent') is True:
+    if verify_publication:
         verify_qualified_inputs()
     require_contract(not output.exists(), 'Distribution output must not exist')
     try:
@@ -560,7 +570,7 @@ def main():
     parser.add_argument('--java', default='java')
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--npc-importer-classpath', required=True)
-    parser.add_argument('--npc-version', default='2.0.0')
+    parser.add_argument('--npc-version', default='2.1.0')
     parser.add_argument('--npc-repository', type=Path)
     args = parser.parse_args()
     reuse = validate_compiled_content_reuse(args)
