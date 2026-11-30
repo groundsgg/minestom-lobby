@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.29.0](https://github.com/groundsgg/minestom-lobby/compare/v2.28.2...v2.29.0) (2026-11-30)
+
+
+### Features
+
+* **dialogue:** integrate authored stories and bundled content ([#311](https://github.com/groundsgg/minestom-lobby/issues/311)) ([78f72ce](https://github.com/groundsgg/minestom-lobby/commit/78f72ce02425173f76fb7c1a92684537b1b7357c))
+* **dialogue:** integrate released SDK 2 and preserve Stage behavior ([#330](https://github.com/groundsgg/minestom-lobby/issues/330)) ([656f83a](https://github.com/groundsgg/minestom-lobby/commit/656f83a32993b7821526772cc9ca12691706f909))
+* **lobby:** add an original neutral contributor world ([#328](https://github.com/groundsgg/minestom-lobby/issues/328)) ([5bd320a](https://github.com/groundsgg/minestom-lobby/commit/5bd320a159639c81623942a2e942f6a2516c2462))
+
+
+### Bug Fixes
+
+* localize lobby admission and command feedback ([#312](https://github.com/groundsgg/minestom-lobby/issues/312)) ([3819c0f](https://github.com/groundsgg/minestom-lobby/commit/3819c0f1bdba33461ec08915064ae62361d8b9d1))
+
 ## [2.28.2](https://github.com/groundsgg/minestom-lobby/compare/v2.28.1...v2.28.2) (2026-11-26)
 
 
