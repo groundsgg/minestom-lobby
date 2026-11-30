@@ -14,7 +14,6 @@ import gg.grounds.dialogue.presentation.DialogueTheme
 import gg.grounds.dialogue.presentation.UiLabelSource
 import gg.grounds.minestom.lobby.feature.guide.GuideNpcPresentations
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
-import gg.grounds.minestom.lobby.feature.guide.speech.GuideRecordedSpeechListener
 import gg.grounds.minestom.lobby.feature.guide.speech.GuideUtteranceCatalogue
 import gg.grounds.minestom.lobby.scene.LobbySceneDialogueStarter
 import gg.grounds.minestom.lobby.scene.StageDialogueLabel
@@ -121,8 +120,7 @@ internal class LobbyDialogues(
                         else -> error("Unsupported lobby dialogue $dialogue")
                     }
             }
-    private val locales =
-        LobbyDialogueLocale(sessions, locale, observeLocale, authoredEntries, contents)
+    private val locales = LobbyDialogueLocale(sessions, locale, observeLocale, authoredEntries)
     private val hostActions = LobbyDialogueHostActions(sessions, instance)
     private val host =
         MinestomDialogueHost(
@@ -323,15 +321,27 @@ internal class LobbyDialogues(
         session: LobbyDialogueSessions.Session,
         contentPin: gg.grounds.dialogue.core.validation.ContentPin,
     ): MinestomDialogueSpeechListener =
-        GuideRecordedSpeechListener(
+        MinestomDialogueRecordedSpeech(
                 session.player,
                 instance,
-                session.binding.position,
-                session.binding.dialogue,
-                session.binding.speaker,
                 contentPin,
                 { sessions.speechCurrent(session) },
-                checkNotNull(utterances),
+                { event ->
+                    checkNotNull(utterances)
+                        .resolve(
+                            session.binding.dialogue,
+                            event.speakerRole,
+                            event.view.nodeId,
+                            event.view.localeTag,
+                            event.view.text,
+                        )
+                        ?.let {
+                            MinestomDialogueRecording(
+                                it.soundKey,
+                                Duration.ofNanos(it.durationNanos),
+                            )
+                        }
+                },
             )
             .also { session.speech = it }
 
@@ -357,8 +367,6 @@ internal class LobbyDialogues(
                 1.08,
                 Duration.ZERO,
             )
-
-        internal const val GUIDE_SPEECH = "dialogue:guide/speech"
 
         internal fun guidePreferences(reducedMotion: Boolean) =
             PresentationPreferences(

@@ -102,7 +102,7 @@ tasks.processResources { dependsOn(packageDialogueContent) }
 
 val sceneVersion = providers.gradleProperty("sceneVersion").orElse("1.0.1")
 val npcVersion = providers.gradleProperty("npcVersion").orElse("2.1.0")
-val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("2.2.0-rc.1")
+val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("2.2.0-rc.2")
 
 application { mainClass.set("gg.grounds.minestom.lobby.bootstrap.MainKt") }
 

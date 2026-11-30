@@ -1,11 +1,6 @@
 package gg.grounds.minestom.lobby.feature.guide
 
-import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechOutput
-import gg.grounds.minestom.lobby.feature.guide.speech.testGuideVoiceBank
-import gg.grounds.minestom.lobby.feature.guide.speech.testSpeechContext
 import gg.grounds.minestom.lobby.scene.RendererFixture
-import gg.grounds.minestom.lobby.scene.TestPlayer
-import gg.grounds.minestom.lobby.scene.decodeNpcModel
 import gg.grounds.minestom.lobby.scene.guideKey
 import gg.grounds.minestom.lobby.scene.sceneTransform
 import gg.grounds.npc.minestom.presentation.*
@@ -151,117 +146,6 @@ class GuideNpcPresentationsTest {
                 )
             )
             assertTrue(lifetime.cleanup!!.toCompletableFuture().isDone)
-        }
-    }
-
-    @Test
-    fun `speaking viewer gets private NPC and voice while neighbor keeps shared NPC`() {
-        val key = AssetKey("test:bot")
-        val model =
-            decodeNpcModel(
-                """{"schemaVersion":1,"asset":"test:bot","bounds":{"center":[0,1,0],"size":[1,2,1]},"bones":[{"id":"head","name":"head","parent":null,"origin":[0,1.5,0],"rotation":[0,0,0]}],"parts":[{"bone":"head","model":"grounds:npc_parts/test/cube","center":[0,1.8,0],"pivot":[0,1.8,0],"rotation":[0,0,0]}],"animations":{"idle":{"loop":"loop","length":1,"tracks":{}}},"sounds":{}}"""
-            )
-        val assets =
-            AssetCatalog(
-                CatalogId("test:assets"),
-                "1",
-                CatalogVersionRange(CatalogId("test:pack"), "1", "1"),
-                mapOf(
-                    key to
-                        AssetDefinition(
-                            key,
-                            AssetKind.NPC_BODY,
-                            setOf(LocalId("idle")),
-                            LocalBounds(Vec3(0.0, 1.0, 0.0), Vec3(1.0, 2.0, 1.0)),
-                            emptyMap(),
-                        )
-                ),
-            )
-        RendererFixture().use { fixture ->
-            val viewer = fixture.player(net.minestom.server.coordinate.Pos(1.0, 1.0, 1.0))
-            val neighbor = fixture.player(net.minestom.server.coordinate.Pos(2.0, 1.0, 1.0))
-            val scope = Lifetime()
-            val registry = GuideNpcPresentations()
-            val factory =
-                registry
-                    .renderers(guideSceneRenderers(assets, mapOf(key to model)))
-                    .rendererFor(key, AssetKind.NPC_BODY) as ScopedSceneAssetRendererFactory
-            fun tickUntil(done: () -> Boolean) {
-                val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3)
-                while (!done() && System.nanoTime() < deadline) fixture.instance.tick(0)
-                assertTrue(done())
-            }
-            val creating =
-                factory
-                    .createScoped(
-                        SceneAssetRenderContext(
-                            fixture.instance,
-                            LocalId("spawn-guide"),
-                            null,
-                            key,
-                            sceneTransform(),
-                        ),
-                        scope,
-                    )
-                    .toCompletableFuture()
-            tickUntil { creating.isDone }
-            val parent = creating.get()
-            assertNotNull((parent as HeadLookRenderedAssetHandle).headLookOrigin)
-            val shared =
-                fixture.instance.entities.single {
-                    it.entityType == net.minestom.server.entity.EntityType.ITEM_DISPLAY
-                }
-            tickUntil { viewer in shared.viewers && neighbor in shared.viewers }
-            val output =
-                GuideSpeechOutput(
-                    { true },
-                    { false },
-                    { guard ->
-                        registry.prepare(
-                            LocalId("spawn-guide"),
-                            NpcPresentationOptions.builder(viewer).publicationGuard(guard).build(),
-                        )
-                    },
-                    { voice ->
-                        viewer.playSound(
-                            net.kyori.adventure.sound.Sound.sound(
-                                net.kyori.adventure.key.Key.key(voice.key),
-                                net.kyori.adventure.sound.Sound.Source.VOICE,
-                                .4f * voice.volumeScale,
-                                voice.pitch,
-                            ),
-                            net.kyori.adventure.sound.Sound.Emitter.self(),
-                        )
-                    },
-                    {},
-                    bank = testGuideVoiceBank(),
-                )
-            output.beginSpeech(testSpeechContext(entered = System.nanoTime() - 35_000_000L))
-            output.reveal("a", 1)
-            tickUntil {
-                fixture.instance.entities.count {
-                    it.entityType == net.minestom.server.entity.EntityType.ITEM_DISPLAY
-                } == 2 && viewer !in shared.viewers
-            }
-            val personal =
-                fixture.instance.entities.single {
-                    it.entityType == net.minestom.server.entity.EntityType.ITEM_DISPLAY &&
-                        it !== shared
-                }
-            assertTrue(neighbor in shared.viewers)
-            assertTrue(viewer in personal.viewers)
-            assertFalse(neighbor in personal.viewers)
-            fun sounds(player: TestPlayer) =
-                player.connection.packets.count {
-                    it.javaClass.simpleName.endsWith("SoundEffectPacket")
-                }
-            assertEquals(1, sounds(viewer))
-            assertEquals(0, sounds(neighbor))
-            output.close()
-            tickUntil { personal !in fixture.instance.entities }
-            assertTrue(neighbor in shared.viewers)
-            scope.invalidate()
-            (parent as AsyncRenderedAssetHandle).closeAsync().toCompletableFuture().get()
         }
     }
 

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 
-class GuideRecordedSpeechListenerTest {
+class GuideRecordingBindingTest {
     @Test
     fun `fixed speech is private content pinned and survives natural typewriter stop`() {
         RendererFixture().use { fixture ->
@@ -25,15 +25,27 @@ class GuideRecordedSpeechListenerTest {
             val catalogue =
                 checkNotNull(GuideUtteranceCatalogue.load(StageDialogueAssets.load().entries()))
             val listener =
-                GuideRecordedSpeechListener(
+                MinestomDialogueRecordedSpeech(
                     player,
                     fixture.instance,
-                    Pos.ZERO,
-                    "grounds:lobby-guide",
-                    "guide",
                     pin,
                     { true },
-                    catalogue,
+                    { event ->
+                        catalogue
+                            .resolve(
+                                "grounds:lobby-guide",
+                                event.speakerRole,
+                                event.view.nodeId,
+                                event.view.localeTag,
+                                event.view.text,
+                            )
+                            ?.let {
+                                MinestomDialogueRecording(
+                                    it.soundKey,
+                                    java.time.Duration.ofNanos(it.durationNanos),
+                                )
+                            }
+                    },
                 )
             val speaker =
                 MinestomSpeakerBinding("guide", fixture.instance) {
