@@ -93,6 +93,7 @@ internal class LobbyModule(
                         },
                         sceneSelection = lobbyDialogueSceneSelection(development, loaded.source),
                         onComposition = { stageDialogue = it.dialogues },
+                        presentation = configuration.dialoguePresentation,
                     )
                 val request = preparation.request
                 when (val decision = preparation.decision) {

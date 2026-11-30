@@ -27,33 +27,33 @@ class BundledDialogueContentTest {
                 javaClass.getResource("/dialogue-migration/$project.sha256")!!.readText().trim()
             assertEquals(
                 golden,
-                validated.contentPin().sha256,
+                validated.contentPin.sha256,
                 "$project validated dialogue pin; review authored changes before updating dialogue-migration/$project.sha256",
             )
-            assertEquals("runtime-generation", validated.catalog().generation())
-            assertEquals(host(project), content.validated("test").catalog())
+            assertEquals("runtime-generation", validated.catalog.generation)
+            assertEquals(host(project), content.validated("test").catalog)
             val facade =
                 if (project == "lobby-guide") LobbyGuideContent.validated("facade")
                 else StageDialogueContent.validated("facade")
-            assertEquals(golden, facade.contentPin().sha256)
+            assertEquals(golden, facade.contentPin.sha256)
             val id =
                 if (project == "lobby-guide") LobbyGuideContent.DIALOGUE_ID
                 else StageDialogueContent.DIALOGUE_ID
             val registration = LobbyDialogueHostRegistration.create(id)
             val installed = registration.catalog("installed-runtime")
             val runtime = content.validated(installed)
-            assertEquals(installed, runtime.catalog())
-            assertEquals(golden, runtime.contentPin().sha256)
+            assertEquals(installed, runtime.catalog)
+            assertEquals(golden, runtime.contentPin.sha256)
             assertThrows(IllegalArgumentException::class.java) {
                 content.validated(
                     HostCatalog(
-                        installed.generation(),
+                        installed.generation,
                         emptySet(),
-                        installed.conditions(),
-                        installed.actions(),
-                        installed.gestures(),
-                        installed.capabilities(),
-                        installed.durableOutcomes(),
+                        installed.conditions,
+                        installed.actions,
+                        installed.gestures,
+                        installed.capabilities,
+                        installed.durableOutcomes,
                     )
                 )
             }
@@ -61,13 +61,13 @@ class BundledDialogueContentTest {
                 assertThrows(IllegalArgumentException::class.java) {
                     content.validated(
                         HostCatalog(
-                            installed.generation(),
-                            installed.speakers(),
-                            installed.conditions(),
+                            installed.generation,
+                            installed.speakers,
+                            installed.conditions,
                             emptyMap(),
-                            installed.gestures(),
-                            installed.capabilities(),
-                            installed.durableOutcomes(),
+                            installed.gestures,
+                            installed.capabilities,
+                            installed.durableOutcomes,
                         )
                     )
                 }
@@ -341,8 +341,8 @@ class BundledDialogueContentTest {
             translated.addProperty(messageKey(files, project), "Literal {{player}}")
             files["texts/$additionalTag.json"] = translated.toString().toByteArray()
             val content = read(project, files)
-            assertTrue(content.texts.locales().keys.containsAll(expected))
-            assertEquals(expected, content.validated("new").definition().locales().supported())
+            assertTrue(content.texts.locales.keys.containsAll(expected))
+            assertEquals(expected, content.validated("new").definition.locales.supported)
         }
     }
 

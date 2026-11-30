@@ -64,10 +64,7 @@ class GuideVoiceBankTest {
     @Test
     fun `published fluent runtime provides the exact accepted pin and voice bank`() {
         val assets = StageDialogueAssets.load()
-        assertEquals(
-            "88d123caabc23343745a8f63647a9ff1caeb43e92642e8a93466a49b49328dcc",
-            assets.pin(),
-        )
+        assertEquals("88d123caabc23343745a8f63647a9ff1caeb43e92642e8a93466a49b49328dcc", assets.pin)
         val entries = assets.entries()
         assertEquals(617, entries.size)
         assertNotNullBank(checkNotNull(entries[GuideVoiceBank.PATH]))

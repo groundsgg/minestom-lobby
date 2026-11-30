@@ -50,7 +50,7 @@ class GuideSpeechPlanTest {
             )
         assertEquals(17, bank.clips.size)
         val failures = mutableListOf<String>()
-        for ((locale, texts) in LobbyGuideContent.texts.locales()) {
+        for ((locale, texts) in LobbyGuideContent.texts.locales) {
             for ((key, text) in texts.filterKeys { !it.contains('.') }) {
                 val mood =
                     when (key) {
@@ -252,7 +252,7 @@ class GuideSpeechPlanTest {
         val planner = GuideSpeechPlanner(bank)
         val talk = bank.clips.indices.filter { bank.clips[it].kind == "speech" }
         val failures = mutableListOf<String>()
-        for ((locale, texts) in LobbyGuideContent.texts.locales()) for ((key, text) in
+        for ((locale, texts) in LobbyGuideContent.texts.locales) for ((key, text) in
             texts.filterKeys { !it.contains('.') }) {
             val deadline = text.codePointCount(0, text.length) * 35_000_000L
             val mood =

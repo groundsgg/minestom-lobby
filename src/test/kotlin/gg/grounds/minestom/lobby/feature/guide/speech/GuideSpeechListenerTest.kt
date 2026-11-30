@@ -92,13 +92,13 @@ class GuideSpeechListenerTest {
             val begin = event()
             listener.onBegin(
                 MinestomDialogueSpeechBeginEvent(
-                    begin.view(),
-                    begin.speakerRole(),
-                    begin.speaker(),
+                    begin.view,
+                    begin.speakerRole,
+                    begin.speaker,
                     TypingTiming(
-                        begin.view().sessionId(),
-                        begin.view().nodeVisitId(),
-                        begin.view().renderRevision(),
+                        begin.view.sessionId,
+                        begin.view.nodeVisitId,
+                        begin.view.renderRevision,
                         35_000_000L,
                         now - 35_000_000L,
                         now + 3_500_000_000L,
@@ -116,13 +116,13 @@ class GuideSpeechListenerTest {
             listener.invalidate("en")
             listener.onBegin(
                 MinestomDialogueSpeechBeginEvent(
-                    begin.view(),
-                    begin.speakerRole(),
-                    begin.speaker(),
+                    begin.view,
+                    begin.speakerRole,
+                    begin.speaker,
                     TypingTiming(
-                        begin.view().sessionId(),
-                        begin.view().nodeVisitId(),
-                        begin.view().renderRevision(),
+                        begin.view.sessionId,
+                        begin.view.nodeVisitId,
+                        begin.view.renderRevision,
                         35_000_000L,
                         now - 35_000_000L,
                         now + 3_500_000_000L,
@@ -144,13 +144,13 @@ class GuideSpeechListenerTest {
             val german = event(locale = "de")
             listener.onBegin(
                 MinestomDialogueSpeechBeginEvent(
-                    german.view(),
-                    german.speakerRole(),
-                    german.speaker(),
+                    german.view,
+                    german.speakerRole,
+                    german.speaker,
                     TypingTiming(
-                        german.view().sessionId(),
-                        german.view().nodeVisitId(),
-                        german.view().renderRevision(),
+                        german.view.sessionId,
+                        german.view.nodeVisitId,
+                        german.view.renderRevision,
                         35_000_000L,
                         now - 35_000_000L,
                         now + 3_500_000_000L,

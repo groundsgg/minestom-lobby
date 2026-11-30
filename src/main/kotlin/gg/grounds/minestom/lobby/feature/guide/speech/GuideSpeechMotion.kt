@@ -7,7 +7,7 @@ import kotlin.math.sin
 /** Additive head presentation state, accessed only under GuideSpeechOutput's lease lock. */
 internal class GuideSpeechMotion(
     private val output: GuideSpeechOutput,
-    private val prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
+    private val prepare: ((NpcPublicationGuard) -> NpcPresentationStart?)?,
     private val clock: () -> Long,
 ) {
     internal class Preparation(val epoch: Long) {
@@ -33,7 +33,7 @@ internal class GuideSpeechMotion(
     }
 
     fun animate(epoch: Long) {
-        if (handle == null && preparing == null && !unavailable) begin(epoch)
+        if (prepare != null && handle == null && preparing == null && !unavailable) begin(epoch)
     }
 
     private fun begin(epoch: Long) {
@@ -42,7 +42,7 @@ internal class GuideSpeechMotion(
             output.publishSpeechMotion(preparation, operation)
         }
         optional {
-            val start = prepare(guard) ?: return@optional
+            val start = prepare?.invoke(guard) ?: return@optional
             preparing = start
             start.ready().whenComplete { result, failure ->
                 output.completeSpeechMotionPreparation(preparation, start, result, failure)

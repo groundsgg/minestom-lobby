@@ -127,6 +127,30 @@ class LobbySceneCompositionTest {
     }
 
     @Test
+    fun `built in composition preserves ordinary labels only when replacement is disabled`() {
+        RendererFixture().use { fixture ->
+            val selected = prepared(fixture)
+            val original = selected.scene.elements.filterIsInstance<Npc>().single()
+            assertNotNull(original.label)
+            for (replace in listOf(false, true)) {
+                val composed =
+                    LobbySceneComposition.create(
+                        selected,
+                        fixture.instance,
+                        DefaultServiceRegistry(),
+                        presentation = LobbyDialoguePresentationSettings(replaceNpcLabels = replace),
+                    )
+                try {
+                    val effective = composed.request.scene.elements.filterIsInstance<Npc>().single()
+                    if (replace) assertNull(effective.label) else assertSame(original, effective)
+                } finally {
+                    composed.dialogues!!.closeAsync().toCompletableFuture().join()
+                }
+            }
+        }
+    }
+
+    @Test
     fun `composition exposes actual owner registrations and exact request registry`() {
         RendererFixture().use { fixture ->
             val services = DefaultServiceRegistry()

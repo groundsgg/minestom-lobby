@@ -15,7 +15,7 @@ internal class GuideSpeechListener(
     position: Pos,
     valid: () -> Boolean,
     reducedMotion: () -> Boolean,
-    prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
+    prepare: ((NpcPublicationGuard) -> NpcPresentationStart?)?,
     bank: GuideVoiceBank,
     graphemeDelay: Duration,
     clock: () -> Long = System::nanoTime,
@@ -36,7 +36,7 @@ internal class GuideSpeechListener(
     private var invalidatedPhase: Phase? = null
 
     private fun identity(view: gg.grounds.dialogue.core.runtime.DialogueView) =
-        Phase(view.sessionId(), view.nodeVisitId(), view.renderRevision(), view.localeTag())
+        Phase(view.sessionId, view.nodeVisitId, view.renderRevision, view.localeTag)
 
     private val speech: GuideSpeechOutput
 
@@ -78,52 +78,52 @@ internal class GuideSpeechListener(
 
     override fun onBegin(event: MinestomDialogueSpeechBeginEvent) =
         synchronized(lock) {
-            val view = event.view()
-            val timing = event.timing()
+            val view = event.view
+            val timing = event.timing
             if (
-                event.speakerRole() != speaker ||
-                    view.state() != gg.grounds.dialogue.core.runtime.DialogueView.State.REVEALING ||
-                    view.revealedGraphemes() <= 0 ||
-                    timing.sessionId() != view.sessionId() ||
-                    timing.nodeVisitId() != view.nodeVisitId() ||
-                    timing.renderRevision() != view.renderRevision()
+                event.speakerRole != speaker ||
+                    view.state != gg.grounds.dialogue.core.runtime.DialogueView.State.REVEALING ||
+                    view.revealedGraphemes <= 0 ||
+                    timing.sessionId != view.sessionId ||
+                    timing.nodeVisitId != view.nodeVisitId ||
+                    timing.renderRevision != view.renderRevision
             )
                 return@synchronized
             val identity = identity(view)
             if (
                 phase == identity ||
                     invalidatedPhase == identity ||
-                    expectedLocale?.let { it != view.localeTag() } == true
+                    expectedLocale?.let { it != view.localeTag } == true
             )
                 return@synchronized
             phase = identity
             speech.beginSpeech(
                 GuideSpeechContext(
-                    view.text(),
-                    view.localeTag(),
-                    view.nodeId(),
-                    view.totalGraphemes(),
-                    view.revealedGraphemes(),
+                    view.text,
+                    view.localeTag,
+                    view.nodeId,
+                    view.totalGraphemes,
+                    view.revealedGraphemes,
                     timing,
                 ),
-                when (view.nodeId()) {
+                when (view.nodeId) {
                     "start" -> GuideSpeechMood.GREETING
                     "farewell" -> GuideSpeechMood.FAREWELL
                     else -> null
                 },
             )
-            speech.reveal(view.text(), view.revealedGraphemes())
+            speech.reveal(view.text, view.revealedGraphemes)
         }
 
     override fun onRevealed(event: MinestomDialogueSpeechEvent) =
         synchronized(lock) {
             if (
-                event.speakerRole() == speaker &&
-                    phase == identity(event.view()) &&
-                    event.view().state() ==
+                event.speakerRole == speaker &&
+                    phase == identity(event.view) &&
+                    event.view.state ==
                         gg.grounds.dialogue.core.runtime.DialogueView.State.REVEALING
             )
-                speech.reveal(event.revealed(), event.view().revealedGraphemes())
+                speech.reveal(event.revealed, event.view.revealedGraphemes)
         }
 
     fun invalidate(locale: String? = null) =

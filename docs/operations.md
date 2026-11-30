@@ -135,8 +135,8 @@ and map version `0`.
 The authoritative dependency pins are in [build.gradle.kts](../build.gradle.kts):
 
 - `resourcepacks-catalog:1.3.0` supplies the neutral asset catalog; private distributions may select an explicitly verified immutable replacement.
-- `plugin-lobby-scene-catalog:2.25.0` supplies lobby action capabilities. `plugin-lobby-minestom:2.24.0` installs the navigator and queue services used by host action adapters.
-- Scene `1.0.1` and NPC `2.0.0` provide shared rendering. Preflight checks each selected asset, animation, viewer-scale operation, sound and particle against the installed catalogs/renderers. These features are supported when advertised by those providers; they are not universally rejected.
+- `plugin-lobby-scene-catalog:2.25.0` supplies lobby action capabilities. `plugin-lobby-minestom:2.26.1` installs the navigator and queue services used by host action adapters.
+- Scene `1.0.1` and NPC `2.1.0` provide shared rendering. Preflight checks each selected asset, animation, viewer-scale operation, sound and particle against the installed catalogs/renderers. These features are supported when advertised by those providers; they are not universally rejected.
 - Navigator actions reject invalid arguments, disconnected players and players outside the owning instance. Permission conditions consult the installed service; absence denies permissions.
 
 Catalog and capability preflight happens before lobby commands/listeners are registered and does
@@ -281,7 +281,7 @@ Authored Guide Stories use complete map sidecars: `dialogues/*.json`, canonical
 `texts/<locale>.json`, `context/host-catalog.json` and `grounds/dialogue.json`. The operator must
 prepare the exact distribution profile and binding SHA first; author bindings only map the
 `guide` role to the single Scene NPC and name that anchored profile. They never select providers.
-The host captures the catalogue once, validates it with Dialogue JSON 1.8 and the actual menu
+The host captures the catalogue once, validates it with Dialogue JSON 2.0 and the actual menu
 services and runtime generation, then checks the unchanged inventory and final distribution
 before admission. Missing, partial, malformed or mismatched authored inputs fail Story-map
 installation before spawn commands or admission listeners register. A configured legacy built-in
@@ -353,7 +353,7 @@ The host validates the external bundle, exact Grounds catalogue bounds/animation
 and `grounds:npc_parts/` mesh references. The executable contains no purchased model JSON
 and the verifier rejects embedded legacy engine copies.
 
-Scene uses released `1.0.1`. The sound-admission adapter uses NPC `2.0.0`,
+Scene uses released `1.0.1`. The sound-admission adapter uses NPC `2.1.0`,
 as pinned by the current build.
 `-PnpcVersion=... -PnpcRepository=file:///...` selects exact local NPC Maven candidates;
 Scene continues resolving from its published repository. New importer/CLI modules are
@@ -379,6 +379,34 @@ through the production loader. The receipt preserves its existing version and
 digest. Model compilation still uses a fresh build identity; it never regenerates
 new catalogue bytes under the existing version. This lets a library or model
 packaging update retain a compatible published map without changing its pin.
+
+A runtime-only update can also retain an already qualified compiled content bundle.
+Supply both `--server-content-zip /private/server-content.zip` and
+`--server-content-sha256 EXACT_SHA256`, together with
+`--asset-receipt /private/qualified-receipt.json` and
+`--asset-receipt-sha256 EXACT_RECEIPT_SHA256`, plus the existing catalogue pair above.
+The pinned prior receipt must be qualified and match the content, catalogue, addon
+SHA-256/SHA-1, original source archives and composite-policy hashes. The builder
+checks this cohort before child processes, snapshots it and rechecks it through
+final assembly. Pinning the receipt establishes integrity and provenance; it is
+not an additional receipt authentication mechanism.
+
+This explicit reuse mode supplies the retained content through private Gradle
+properties `npcExistingContentZip` and `npcExistingContentSha256`. Binding reads
+that exact archive and omits the model-generation dependency only in this mode.
+The default generation path still compiles models and enforces compiler-policy
+identity. Reuse preserves the original compiler version and content ID; the
+required importer argument remains available for normal compilation but is not
+executed for reuse. The new private receipt records `compilerExecuted=false`,
+the pinned prior receipt and original compiler/importer provenance separately
+from the new host's runtime version and unused provided importer.
+
+Reused assets still require complete new-host tests without licensed skips,
+shared-engine and embedded-catalogue checks, production Scene/content/addon
+admission and, when selected, real seven-artifact Dialogue profile export plus
+final verification after cleanup. A failed check produces no qualified output.
+Keep reused bundles, private executables and all licensed inputs external to Git
+and public images; reuse does not authorize publication or deployment.
 
 Ordinary CI images keep licensed content external. At startup a read-only content
 volume can provide `server-content.zip`, the selected immutable neutral catalogue

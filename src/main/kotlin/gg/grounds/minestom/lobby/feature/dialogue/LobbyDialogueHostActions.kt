@@ -19,18 +19,17 @@ internal class LobbyDialogueHostActions(
             ): CompletionStage<gg.grounds.dialogue.core.port.ActionHandler.ActionResult> =
                 try {
                     sessions.handleAction(session) {
-                        val ref = request.reference()
+                        val ref = request.reference
                         val handle = session.handle
                         if (
                             ref == null ||
                                 !sessions.current(session) ||
-                                request.key() != provider.key ||
-                                request.arguments().isNotEmpty() ||
-                                request.durable() ||
+                                request.key != provider.key ||
+                                request.arguments.isNotEmpty() ||
+                                request.durable ||
                                 ref.audienceId != session.player.uuid.toString() ||
                                 ref.hostGeneration != 0L ||
-                                (handle != null &&
-                                    ref.sessionId != handle.snapshot().sessionId()) ||
+                                (handle != null && ref.sessionId != handle.snapshot().sessionId) ||
                                 (session.actionSessionId != null &&
                                     ref.sessionId != session.actionSessionId)
                         )

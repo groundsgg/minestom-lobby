@@ -19,7 +19,7 @@ internal data class GuideVoice(
 internal class GuideSpeechOutput(
     private val valid: () -> Boolean,
     private val reducedMotion: () -> Boolean,
-    prepare: (NpcPublicationGuard) -> NpcPresentationStart?,
+    prepare: ((NpcPublicationGuard) -> NpcPresentationStart?)?,
     play: (GuideVoice) -> Unit,
     silence: (String) -> Unit,
     clock: () -> Long = System::nanoTime,
@@ -36,7 +36,7 @@ internal class GuideSpeechOutput(
 
     fun beginSpeech(value: GuideSpeechContext, mood: GuideSpeechMood? = null) =
         synchronized(lock) {
-            beginSpeech(value.timing.endNanos(), value.timing.graphemeDelayNanos(), mood)
+            beginSpeech(value.timing.endNanos, value.timing.graphemeDelayNanos, mood)
             if (closed || !valid()) return@synchronized
             playback.beginContext(value, mood)
         }

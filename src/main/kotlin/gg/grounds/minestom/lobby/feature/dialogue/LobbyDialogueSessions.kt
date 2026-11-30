@@ -46,6 +46,17 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
     private val cancelledMenus =
         java.util.concurrent.ConcurrentLinkedQueue<CompletableFuture<Boolean>>()
     private val sessions = IdentityHashMap<Player, Session>()
+    @Volatile private var packedViewers = emptySet<Player>()
+
+    fun nameplatePackViewers(): Set<Player> = packedViewers
+
+    fun nameplatePackReady(player: Player, ready: Boolean) =
+        synchronized(lock) {
+            packedViewers =
+                if (ready) packedViewers.filterNot { it.uuid == player.uuid }.toSet() + player
+                else packedViewers - player
+        }
+
     // Diagnostic snapshots retain no ticket, subscription, action or player reference.
     private val ended =
         java.util.WeakHashMap<Player, gg.grounds.dialogue.minestom.render.PresentationStatus>()
@@ -56,6 +67,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent::class.java) {
             event ->
             synchronized(lock) {
+                packedViewers = packedViewers - event.player
                 sessions.remove(event.player)?.let { session ->
                     release(session)
                     session.ticket?.cancel(
@@ -84,6 +96,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
             if (event.instance === instance) {
                 synchronized(lock) {
                     (event.entity as? Player)?.let { player ->
+                        packedViewers = packedViewers - player
                         sessions[player]?.let {
                             release(it)
                             it.ticket?.cancel(
@@ -156,7 +169,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
                         session.handle = result.handle
                         check(
                             session.actionSessionId == null ||
-                                session.actionSessionId == result.handle.snapshot().sessionId()
+                                session.actionSessionId == result.handle.snapshot().sessionId
                         )
                         result.handle.completion().whenComplete { _, _ -> release(session) }
                     } else
@@ -167,7 +180,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
                 }
                 is DialogueStartResult.Rejected -> {
                     release(session)
-                    SceneActionResult.Rejected("Dialogue start rejected: ${result.code()}")
+                    SceneActionResult.Rejected("Dialogue start rejected: ${result.code}")
                 }
             }
         }
@@ -283,6 +296,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
                 sessions.values.toList().forEach(::release)
                 sessions.clear()
                 ended.clear()
+                packedViewers = emptySet()
                 closeHost()
             }
         } finally {

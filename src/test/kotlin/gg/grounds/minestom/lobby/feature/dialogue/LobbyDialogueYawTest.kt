@@ -50,6 +50,22 @@ class LobbyDialogueYawTest {
         }
     }
 
+    @Test
+    fun `unlabeled Guide keeps a readable fallback when replacement labels are disabled`() {
+        val selected = scene(35.0)
+        val replacement = checkNotNull(selected.dialogueBindings().single().replacementLabel)
+        assertEquals(net.kyori.adventure.text.Component.text("Guide"), replacement.text)
+        assertEquals(143.4, replacement.position.y(), 1e-6)
+        val disabled =
+            selected
+                .dialogueBindings(
+                    presentation = LobbyDialoguePresentationSettings(replaceNpcLabels = false)
+                )
+                .single()
+        assertNull(disabled.replacementLabel)
+        assertEquals(replacement, disabled.standaloneLabel)
+    }
+
     private fun scene(yaw: Double): PreparedLobbyScene {
         val assets = GroundsAssetCatalog.catalog
         val actions = LobbySceneCatalogs.DIALOGUE

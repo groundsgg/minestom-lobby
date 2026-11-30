@@ -69,7 +69,7 @@ class LobbyDialogueLabelsTest {
             var delivered = 0
             val labeled =
                 selected.withDialogueLabels(
-                    mapOf(npc.id to Pos(2.0, 3.0, 4.0, -90f, 0f)),
+                    mapOf(npc.id to checkNotNull(npc.dialogueLabel(Pos(2.0, 3.0, 4.0, -90f, 0f)))),
                     { element ->
                         queried += element
                         hidden

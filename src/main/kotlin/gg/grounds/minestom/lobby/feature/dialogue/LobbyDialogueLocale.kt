@@ -15,7 +15,7 @@ internal class LobbyDialogueLocale(
 ) {
     fun initialize(session: LobbyDialogueSessions.Session) {
         session.language =
-            authoredEntries[session.binding.dialogue]?.locale(locale(session.player), 0)?.tag()
+            authoredEntries[session.binding.dialogue]?.locale(locale(session.player), 0)?.tag
                 ?: canonicalLocale(locale(session.player), session.defaultLocale)
     }
 
@@ -31,7 +31,7 @@ internal class LobbyDialogueLocale(
         sessions.refreshLocale(session) {
             val entry = authoredEntries[session.binding.dialogue]
             val language =
-                entry?.locale(locale(session.player), session.revision)?.tag()
+                entry?.locale(locale(session.player), session.revision)?.tag
                     ?: canonicalLocale(locale(session.player), session.defaultLocale)
             if (language != session.language) {
                 session.language = language
@@ -53,8 +53,7 @@ internal class LobbyDialogueLocale(
         session: LobbyDialogueSessions.Session,
         requested: String,
     ): String {
-        val supported =
-            contents.getValue(session.binding.dialogue).definition().locales().supported()
+        val supported = contents.getValue(session.binding.dialogue).definition.locales.supported
         val language = Locale.forLanguageTag(requested).language
         return when {
             requested in supported -> requested

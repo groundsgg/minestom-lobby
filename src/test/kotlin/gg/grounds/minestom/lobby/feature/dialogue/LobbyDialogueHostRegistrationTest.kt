@@ -23,7 +23,7 @@ class LobbyDialogueHostRegistrationTest {
         assertEquals("grounds:lobby-guide", registration.contract.profileId)
         assertEquals(
             setOf(LobbyGuideContent.NAVIGATOR_ACTION, LobbyGuideContent.DUELS_ACTION),
-            registration.catalog("generation").actions().keys,
+            registration.catalog("generation").actions.keys,
         )
         assertThrows(IllegalArgumentException::class.java) {
             LobbyDialogueHostContract.fromProfileId("author:arrival")
@@ -39,17 +39,17 @@ class LobbyDialogueHostRegistrationTest {
                 "grounds:lobby/open_navigator" to HostCatalog.ProviderSpec(emptyMap(), false),
                 "grounds:lobby/open_duel_menu" to HostCatalog.ProviderSpec(emptyMap(), false),
             )
-        assertEquals(expected, catalog.actions())
+        assertEquals(expected, catalog.actions)
         assertEquals(
             expected,
-            LobbyGuideContent.validated("test-generation", registration).catalog().actions(),
+            LobbyGuideContent.validated("test-generation", registration).catalog.actions,
         )
-        assertEquals("test-generation", catalog.generation())
-        assertEquals(setOf("guide"), catalog.speakers())
-        assertTrue(catalog.conditions().isEmpty())
-        assertTrue(catalog.gestures().isEmpty())
-        assertTrue(catalog.capabilities().isEmpty())
-        assertFalse(catalog.durableOutcomes())
+        assertEquals("test-generation", catalog.generation)
+        assertEquals(setOf("guide"), catalog.speakers)
+        assertTrue(catalog.conditions.isEmpty())
+        assertTrue(catalog.gestures.isEmpty())
+        assertTrue(catalog.capabilities.isEmpty())
+        assertFalse(catalog.durableOutcomes)
         val bound =
             registration.bindActions { provider ->
                 object : ActionHandler {
@@ -76,10 +76,8 @@ class LobbyDialogueHostRegistrationTest {
     fun `stage metadata and bindings stay empty without requiring guide menu services`() {
         val registration = LobbyDialogueHostRegistration.create(stage)
         registration.requireExportReady()
-        assertTrue(registration.catalog("stage").actions().isEmpty())
-        assertTrue(
-            StageDialogueContent.validated("stage", registration).catalog().actions().isEmpty()
-        )
+        assertTrue(registration.catalog("stage").actions.isEmpty())
+        assertTrue(StageDialogueContent.validated("stage", registration).catalog.actions.isEmpty())
         assertTrue(registration.bindActions { error("Stage has no actions") }.isEmpty())
         assertThrows(IllegalArgumentException::class.java) {
             LobbyGuideContent.validated("stage", registration)
@@ -133,10 +131,7 @@ class LobbyDialogueHostRegistrationTest {
             }
         val registration = LobbyDialogueHostRegistration.create(guide, navigator, queues)
         registration.requireExportReady()
-        assertEquals(
-            2,
-            LobbyGuideContent.validated("metadata", registration).catalog().actions().size,
-        )
+        assertEquals(2, LobbyGuideContent.validated("metadata", registration).catalog.actions.size)
         assertThrows(IllegalArgumentException::class.java) {
             LobbyDialogueHostRegistration.create(guide, navigator, null).requireExportReady()
         }

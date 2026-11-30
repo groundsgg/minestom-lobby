@@ -4,12 +4,16 @@ import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.development.StageLobbyDialogue
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
+import gg.grounds.minestom.lobby.scene.StageDialogueLabel
+import gg.grounds.minestom.lobby.scene.dialogueLabel
 import gg.grounds.scene.format.*
+import net.kyori.adventure.text.Component
 import net.minestom.server.coordinate.Pos
 
 /** Validate every declared dialogue binding before accepting this scene. */
 internal fun PreparedLobbyScene.dialogueBindings(
-    contract: LobbyDialogueHostContract? = null
+    contract: LobbyDialogueHostContract? = null,
+    presentation: LobbyDialoguePresentationSettings = LobbyDialoguePresentationSettings(),
 ): List<LobbyDialogueBinding> =
     scene.elements
         .filterIsInstance<Npc>()
@@ -51,8 +55,7 @@ internal fun PreparedLobbyScene.dialogueBindings(
                             "Lobby guide must use the spawn-guide element"
                         }
                         val origin = npc.transform.position
-                        LobbyDialogueBinding(
-                            npc.id,
+                        val position =
                             Pos(
                                 origin.x,
                                 origin.y,
@@ -60,9 +63,31 @@ internal fun PreparedLobbyScene.dialogueBindings(
                                 // Scene +yaw faces east; Minestom anchors use the opposite sign.
                                 -npc.transform.rotation.yaw.toFloat(),
                                 0f,
-                            ),
+                            )
+                        val fallback =
+                            if (
+                                (dialogue == LobbyGuideContent.DIALOGUE_ID ||
+                                    contract == LobbyDialogueHostContract.GUIDE) &&
+                                    npc.label == null
+                            ) {
+                                val top =
+                                    npc.interactionBounds.center.y +
+                                        npc.interactionBounds.size.y / 2
+                                StageDialogueLabel(
+                                    npc.id,
+                                    Component.text("Guide"),
+                                    position.add(0.0, top * npc.transform.scale.y + 0.4, 0.0),
+                                )
+                            } else null
+                        LobbyDialogueBinding(
+                            npc.id,
+                            position,
                             dialogue,
                             speaker,
+                            if (presentation.replaceNpcLabels)
+                                npc.dialogueLabel(position) ?: fallback
+                            else null,
+                            fallback.takeUnless { presentation.replaceNpcLabels },
                         )
                     }
             }

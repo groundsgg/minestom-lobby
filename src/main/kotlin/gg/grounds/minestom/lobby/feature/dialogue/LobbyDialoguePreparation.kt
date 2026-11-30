@@ -42,6 +42,7 @@ internal object LobbyDialoguePreparation {
         loadScene: () -> PreparedLobbyScene?,
         sceneSelection: LobbyDialogueSceneSelection = LobbyDialogueSceneSelection(),
         onComposition: (LobbySceneComposition) -> Unit,
+        presentation: LobbyDialoguePresentationSettings = LobbyDialoguePresentationSettings(),
     ): PreparedLobbyDialogue {
         val authoredInputs =
             LobbyAuthoredDialogueInputs.read(loaded.root.toAbsolutePath().normalize())
@@ -68,6 +69,7 @@ internal object LobbyDialoguePreparation {
                             installedServices,
                             candidate,
                             admission,
+                            presentation,
                         )
                     else
                         LobbySceneComposition.create(
@@ -75,6 +77,7 @@ internal object LobbyDialoguePreparation {
                             instance,
                             installedServices,
                             admission,
+                            presentation,
                         )
                 onComposition(composed)
                 composed

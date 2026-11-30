@@ -1,10 +1,13 @@
 import hashlib
+import contextlib
+import io
 import copy
 import os
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 import warnings
 from unittest import mock
@@ -267,6 +270,193 @@ class DistributionTest(unittest.TestCase):
             distribution.verify_pair(jar, addon, sha1, content)
 
 
+class CompiledContentReuseTest(unittest.TestCase):
+    setUp = DistributionTest.setUp
+
+    class ValidatedInputs(Exception):
+        pass
+
+    def reuse_fixture(self):
+        self.sources = self.root / 'sources'; self.sources.mkdir()
+        source_hashes = {}
+        for collection in ('craftmasters', 'guildfolk', 'townfolk'):
+            name = 'Ginko-fantasy_' + collection + '_NPCs.zip'
+            data = ('accepted source ' + collection).encode()
+            (self.sources / name).write_bytes(data)
+            source_hashes[name] = hashlib.sha256(data).hexdigest()
+        self.content = self.root / 'server-content.zip'; self.content.write_bytes(b'accepted compiled bundle')
+        self.addon = self.root / 'addon.zip'; self.addon.write_bytes(b'accepted client pack')
+        self.policy = self.root / 'policy.json'; self.policy.write_text('{"compilerSha256":"original"}')
+        self.catalog = self.root / 'catalog.jar'
+        with zipfile.ZipFile(self.catalog, 'w') as archive:
+            archive.writestr('gg/grounds/resourcepacks/catalog/catalog-version.txt', '1.2.3')
+        self.receipt = self.root / 'asset-receipt.json'
+        self.provenance = {'qualified': True, 'embeddedCatalogVerified': True,
+            'hostCommit': 'a' * 40, 'hostDirty': False, 'resourcepacksCommit': 'b' * 40,
+            'lobbySourceCommit': None, 'policySha256': self.sha(self.policy),
+            'reusedImmutableCatalog': True, 'generatedCatalogVersion': '0.0.0-edge.1.gbbbbbbbbbbbb',
+            'sourceArchivesSha256': source_hashes, 'sceneSha256': 'c' * 64,
+            'addonSha256': self.sha(self.addon), 'addonSha1': self.sha(self.addon, 'sha1'),
+            'jarSha256': 'd' * 64,
+            'catalog': {'id': 'grounds:resourcepacks', 'version': '1.2.3', 'sha256': self.sha(self.catalog),
+                        'size': self.catalog.stat().st_size, 'file': 'catalog.jar', 'channel': 'pinned',
+                        'coordinate': 'gg.grounds:resourcepacks-catalog:1.2.3'},
+            'models': 15, 'hostTests': {'tests': 7, 'skipped': 0, 'failures': 0,
+                        'requiredSuiteTests': 7, 'requiredSuites': ['LicensedNpcBundleTest', 'StageNpcDemoMapGuardTest', 'StageNpcDemoSceneTest']},
+            'serverContentSha256': self.sha(self.content), 'npcVersion': 'original-compiler',
+            'importerArtifacts': [{'file': 'original-importer.jar', 'sha256': 'e' * 64}],
+            'acceptance': 'Qualified original assets', 'scope': 'Prior private asset qualification'}
+        self.receipt.write_text(json.dumps(self.provenance))
+        self.output = self.root / 'not-created' / 'distribution'
+
+    @staticmethod
+    def sha(path, algorithm='sha256'):
+        return hashlib.new(algorithm, path.read_bytes()).hexdigest()
+
+    def arguments(self):
+        return ['--resourcepacks', str(self.root), '--resourcepacks-commit', 'b' * 40,
+            '--catalog-build-number', '2', '--catalog-jar', str(self.catalog), '--catalog-sha256', self.sha(self.catalog),
+            '--sources', str(self.sources), '--composite-policy', str(self.policy),
+            '--addon', str(self.addon), '--addon-sha256', self.sha(self.addon), '--addon-sha1', self.sha(self.addon, 'sha1'),
+            '--map', str(self.root), '--output', str(self.output), '--npc-importer-classpath', str(self.root / 'new-importer.jar'),
+            '--server-content-zip', str(self.content), '--server-content-sha256', self.sha(self.content),
+            '--asset-receipt', str(self.receipt), '--asset-receipt-sha256', self.sha(self.receipt)]
+
+    def preflight(self, arguments):
+        # Only external Git/build execution is replaced; parser, file hashes and receipt checks are real.
+        with mock.patch('sys.argv', ['build_npc_distribution.py', *arguments]), \
+                mock.patch.object(distribution, 'verify_checkout', side_effect=self.ValidatedInputs), \
+                mock.patch.object(distribution.subprocess, 'run', side_effect=AssertionError('Unexpected child')), \
+                mock.patch.object(distribution.subprocess, 'check_output', side_effect=AssertionError('Unexpected child')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                distribution.main()
+            except BaseException as error:
+                return error
+        self.fail('Preflight did not reach validation or the external build boundary')
+
+    def test_accepts_only_the_pinned_qualified_asset_cohort_before_build_children(self):
+        self.reuse_fixture()
+        self.assertIsInstance(self.preflight(self.arguments()), self.ValidatedInputs)
+        self.assertFalse(self.output.parent.exists())
+
+    def test_partial_reuse_or_missing_catalog_is_rejected_before_children_and_output(self):
+        self.reuse_fixture()
+        for missing in ('--server-content-zip', '--server-content-sha256', '--asset-receipt', '--asset-receipt-sha256', '--catalog-jar', '--catalog-sha256'):
+            with self.subTest(missing=missing):
+                arguments = self.arguments(); at = arguments.index(missing); del arguments[at:at + 2]
+                error = self.preflight(arguments)
+                self.assertIsInstance(error, ValueError, str(error))
+                self.assertFalse(self.output.parent.exists())
+
+    def test_changed_content_receipt_sources_policy_catalog_or_addon_cannot_reach_children(self):
+        self.reuse_fixture()
+        original = copy.deepcopy(self.provenance)
+        for field in ('qualified', 'serverContentSha256', 'policySha256', 'sourceArchivesSha256', 'catalog', 'addonSha256', 'addonSha1'):
+            with self.subTest(field=field):
+                altered = copy.deepcopy(original)
+                if field == 'qualified': altered[field] = 'true'
+                elif field == 'catalog': altered[field]['sha256'] = '0' * 64
+                elif field == 'sourceArchivesSha256': altered[field][next(iter(altered[field]))] = '0' * 64
+                else: altered[field] = '0' * (40 if field == 'addonSha1' else 64)
+                self.receipt.write_text(json.dumps(altered))
+                self.assertIsInstance(self.preflight(self.arguments()), ValueError)
+                self.assertFalse(self.output.parent.exists())
+        self.receipt.write_text(json.dumps(original))
+        for flag in ('--server-content-sha256', '--asset-receipt-sha256'):
+            with self.subTest(pin=flag):
+                arguments = self.arguments(); arguments[arguments.index(flag) + 1] = '0' * 64
+                self.assertIsInstance(self.preflight(arguments), ValueError)
+
+    def test_duplicate_receipt_json_fields_and_symlinked_reuse_inputs_are_rejected(self):
+        self.reuse_fixture()
+        original = self.receipt.read_bytes()
+        self.receipt.write_bytes(original[:-1] + b',"qualified":true}')
+        self.assertIsInstance(self.preflight(self.arguments()), ValueError)
+        self.receipt.write_bytes(original)
+        link = self.root / 'linked-content.zip'; link.symlink_to(self.content)
+        arguments = self.arguments(); arguments[arguments.index('--server-content-zip') + 1] = str(link)
+        self.assertIsInstance(self.preflight(arguments), ValueError)
+
+
+    def test_retained_server_bundle_uses_pinned_receipt_sources_and_generation_uses_its_manifest(self):
+        self.reuse_fixture()
+        expected = self.provenance['sourceArchivesSha256']
+        server_metadata = {'compilerVersion': 'grounds:original', 'contentId': 'f' * 64}
+        distribution.verify_compiled_source_provenance(server_metadata, expected, self.provenance)
+        with self.assertRaises(ValueError):
+            distribution.verify_compiled_source_provenance(server_metadata, expected)
+        generated = {'sourceSha256': expected}
+        distribution.verify_compiled_source_provenance(generated, expected)
+        wrong = dict(self.provenance, sourceArchivesSha256={'unqualified': '0' * 64})
+        with self.assertRaises(ValueError):
+            distribution.verify_compiled_source_provenance(generated, expected, wrong)
+
+    def test_default_cli_passes_the_compatible_runtime_version_to_the_real_build_command(self):
+        self.reuse_fixture()
+        (self.root / 'scene.json').write_text(json.dumps({'catalogs': {'assets': {'version': '1.2.3'}}}))
+        (self.root / 'new-importer.jar').write_bytes(b'unused provided importer')
+        probe = self.root / 'build-command.json'
+        def snapshot(directory, commit, target):
+            target.mkdir()
+            if target.name == 'host':
+                wrapper = target / 'gradlew'
+                wrapper.write_text('#!/usr/bin/python3\nimport json,sys\nfrom pathlib import Path\n' +
+                    'Path(' + repr(str(probe)) + ').write_text(json.dumps(sys.argv[1:]))\nsys.exit(42)\n')
+                wrapper.chmod(0o700)
+        for override, expected in ((None, '2.1.0'), ('operator-selected', 'operator-selected')):
+            with self.subTest(override=override):
+                arguments = self.arguments() + (['--npc-version', override] if override else [])
+                with mock.patch('sys.argv', ['build_npc_distribution.py', *arguments]), \
+                        mock.patch.object(distribution, 'verify_checkout'), \
+                        mock.patch.object(distribution, 'snapshot_checkout', side_effect=snapshot), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(subprocess.CalledProcessError) as failure:
+                        distribution.main()
+                self.assertEqual(failure.exception.returncode, 42)
+                command = json.loads(probe.read_text())
+                self.assertIn('-PnpcVersion=' + expected, command)
+                self.assertFalse(self.output.exists())
+
+    def test_default_generation_does_not_require_or_select_retained_content(self):
+        self.reuse_fixture()
+        arguments = self.arguments()
+        for flag in ('--server-content-zip', '--server-content-sha256', '--asset-receipt', '--asset-receipt-sha256'):
+            at = arguments.index(flag); del arguments[at:at + 2]
+        self.assertIsInstance(self.preflight(arguments), self.ValidatedInputs)
+
+    def test_copied_asset_receipt_content_catalog_addon_policy_and_sources_remain_pinned(self):
+        self.reuse_fixture()
+        args = SimpleNamespace(server_content_zip=self.content, server_content_sha256=self.sha(self.content),
+            asset_receipt=self.receipt, asset_receipt_sha256=self.sha(self.receipt),
+            catalog_jar=self.catalog, catalog_sha256=self.sha(self.catalog), addon=self.addon,
+            addon_sha256=self.sha(self.addon), addon_sha1=self.sha(self.addon, 'sha1'),
+            composite_policy=self.policy, sources=self.sources, output=self.output)
+        reuse = distribution.validate_compiled_content_reuse(args)
+        snapshots = {}; target = self.root / 'snapshots'; target.mkdir()
+        for number, (role, original) in enumerate(reuse['paths'].items()):
+            selected = target / str(number)
+            distribution.shutil.copyfile(original, selected); snapshots[role] = selected
+        distribution.verify_reused_inputs(reuse, snapshots)
+        for role, selected in snapshots.items():
+            with self.subTest(role=role):
+                original = selected.read_bytes(); selected.write_bytes(b'copied input changed')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    distribution.verify_reused_inputs(reuse, snapshots)
+                selected.write_bytes(original)
+
+    def test_reuse_rejects_file_aliases_and_output_overlap_before_children(self):
+        self.reuse_fixture()
+        alias = self.root / 'receipt-alias'; os.link(self.content, alias)
+        arguments = self.arguments(); arguments[arguments.index('--asset-receipt') + 1] = str(alias)
+        arguments[arguments.index('--asset-receipt-sha256') + 1] = self.sha(alias)
+        error = self.preflight(arguments); self.assertIsInstance(error, ValueError)
+        self.assertIn('alias', str(error))
+        arguments = self.arguments(); arguments[arguments.index('--output') + 1] = str(self.root)
+        error = self.preflight(arguments); self.assertIsInstance(error, ValueError)
+        self.assertIn('overlap', str(error))
+
+
 class DialogueDistributionTest(unittest.TestCase):
     setUp = DistributionTest.setUp
     pair = DistributionTest.pair
@@ -515,6 +705,78 @@ class DialogueDistributionTest(unittest.TestCase):
         distribution.finalize_distribution(staging, output, {'qualified': True})
         self.assertTrue(output.is_dir())
         self.assertEqual(json.loads((output / 'receipt.json').read_text()), {'qualified': True})
+
+    def test_reused_compiled_content_is_rechecked_after_cleanup_without_profile_export(self):
+        self.fixture(); (self.root / 'inputs').mkdir()
+        output = self.root.with_name(self.root.name + '-published')
+        self.addCleanup(distribution.shutil.rmtree, output, ignore_errors=True)
+        receipt = self.qualified_receipt(); receipt['reusedCompiledContent'] = True
+        remove = distribution.shutil.rmtree
+        def mutate_after_cleanup(path):
+            remove(path)
+            (self.root / 'server-content.zip').write_bytes(b'changed after checks')
+        with mock.patch.object(distribution.shutil, 'rmtree', side_effect=mutate_after_cleanup):
+            with self.assertRaises(ValueError):
+                distribution.finalize_distribution(self.root, output, receipt)
+        self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
+
+    def refuse_staged_rebinding(self, role, export):
+        self.fixture(); inputs = self.root / 'inputs'; inputs.mkdir()
+        roles = ('serverContent', 'catalog', 'addon')
+        pins = {name: self.pin(name) for name in roles}
+        snapshots = {}
+        for name in roles:
+            copied = inputs / name
+            distribution.shutil.copyfile(self.root / self.names[name], copied)
+            snapshots[name] = copied
+        (self.root / self.names[role]).write_bytes(b'changed before receipt construction')
+        # This recreates the bug: output-derived receipt pins agree with the changed staged file.
+        receipt = self.qualified_receipt(); receipt['reusedCompiledContent'] = True
+        selected = None
+        if export:
+            selected = inputs / 'selected'; selected.mkdir()
+            (selected / 'scene.json').write_bytes(self.scene)
+        output = self.root.with_name(self.root.name + '-published')
+        self.addCleanup(distribution.shutil.rmtree, output, ignore_errors=True)
+        with mock.patch.object(distribution.subprocess, 'run',
+                               side_effect=AssertionError('Rebound original assets reached exporter')):
+            with self.assertRaises(ValueError):
+                distribution.finalize_distribution(self.root, output, receipt, selected,
+                    self.scene_sha if export else None, reused_inputs=({'pins': pins}, snapshots))
+        self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
+
+    def test_changed_staged_content_cannot_be_rebound_by_receipt_without_profile(self):
+        self.refuse_staged_rebinding('serverContent', False)
+
+    def test_changed_staged_catalog_cannot_be_rebound_by_receipt_without_profile(self):
+        self.refuse_staged_rebinding('catalog', False)
+
+    def test_changed_staged_content_cannot_be_rebound_by_receipt_with_profile(self):
+        self.refuse_staged_rebinding('serverContent', True)
+
+    def test_changed_staged_catalog_cannot_be_rebound_by_receipt_with_profile(self):
+        self.refuse_staged_rebinding('catalog', True)
+
+    def test_exporter_cannot_modify_the_snapshotted_prior_asset_receipt(self):
+        self.fixture(); inputs = self.root / 'inputs'; inputs.mkdir()
+        selected = inputs / 'selected'; selected.mkdir(); (selected / 'scene.json').write_bytes(self.scene)
+        prior = inputs / 'asset-receipt.json'; prior.write_text('{"qualified":true}')
+        pin = {'sha256': hashlib.sha256(prior.read_bytes()).hexdigest(), 'size': prior.stat().st_size}
+        pins = {'assetReceipt': pin}
+        snapshots = {'assetReceipt': prior}
+        for role in ('serverContent', 'catalog', 'addon'):
+            pins[role] = self.pin(role)
+            copied = inputs / role
+            distribution.shutil.copyfile(self.root / self.names[role], copied)
+            snapshots[role] = copied
+        reuse = {'pins': pins}
+        output = self.root / 'out'
+        def exporter(*args, **kwargs): prior.write_text('{"qualified":false}')
+        with mock.patch.object(distribution.subprocess, 'run', side_effect=exporter):
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                distribution.finalize_distribution(self.root, output, self.qualified_receipt(), selected,
+                    self.scene_sha, reused_inputs=(reuse, snapshots))
+        self.assertFalse(output.exists()); self.assertFalse((self.root / 'receipt.json').exists())
 
     def test_exporter_failure_does_not_publish_receipt_or_output(self):
         self.fixture(); (self.root / 'inputs').mkdir()

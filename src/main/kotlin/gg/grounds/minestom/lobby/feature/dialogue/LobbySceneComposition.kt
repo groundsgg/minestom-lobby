@@ -23,7 +23,9 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             instance: Instance,
             services: ServiceRegistry,
             admission: LobbyDialogueAdmission = LobbyDialogueAdmission(false),
-        ): LobbySceneComposition = prepare(prepared, instance, services, admission, null)
+            presentation: LobbyDialoguePresentationSettings = LobbyDialoguePresentationSettings(),
+        ): LobbySceneComposition =
+            prepare(prepared, instance, services, admission, null, presentation)
 
         /** Creates the actual owner once, with proofs from these exact installed providers. */
         fun createAuthored(
@@ -32,6 +34,7 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             services: ServiceRegistry,
             candidate: LobbyAuthoredDialogueCatalogue.Candidate,
             admission: LobbyDialogueAdmission,
+            presentation: LobbyDialoguePresentationSettings = LobbyDialoguePresentationSettings(),
         ): LobbySceneComposition {
             val primary = candidate.requireScene(prepared)
             val registrations =
@@ -46,7 +49,7 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                 )
             val generation = "lobby-dialogue-" + java.util.UUID.randomUUID()
             val entries = candidate.revalidate(prepared, registrations, generation)
-            val bindings = prepared.dialogueBindings(candidate.contract)
+            val bindings = prepared.dialogueBindings(candidate.contract, presentation)
             val owner =
                 LobbyDialogues(
                     instance,
@@ -57,14 +60,10 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                     generation = generation,
                     actualRegistrations = registrations,
                     authoredEntries = entries,
+                    presentation = presentation,
                 )
             try {
-                val labeled =
-                    prepared.withDialogueLabels(
-                        bindings.associate { it.elementId to it.position },
-                        { elementId -> owner.npcDialogueViewers(elementId) },
-                        owner::captureGuideRenderers,
-                    )
+                val labeled = labels(prepared, bindings, owner)
                 return LobbySceneComposition(
                     labeled.runtimeRequest(instance, services, owner),
                     owner,
@@ -86,7 +85,39 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             services: ServiceRegistry,
             contract: LobbyDialogueHostContract,
         ): LobbySceneComposition =
-            prepare(prepared, instance, services, LobbyDialogueAdmission(true), contract)
+            prepare(
+                prepared,
+                instance,
+                services,
+                LobbyDialogueAdmission(true),
+                contract,
+                LobbyDialoguePresentationSettings(),
+            )
+
+        private fun labels(
+            prepared: PreparedLobbyScene,
+            bindings: List<LobbyDialogueBinding>,
+            owner: LobbyDialogues,
+        ): PreparedLobbyScene =
+            prepared.withDialogueLabels(
+                bindings
+                    .mapNotNull { binding ->
+                        (binding.replacementLabel ?: binding.standaloneLabel)?.let {
+                            binding.elementId to it
+                        }
+                    }
+                    .toMap(),
+                { emptySet() },
+                owner::captureGuideRenderers,
+                bindings
+                    .mapNotNull { binding ->
+                        binding.replacementLabel?.let { label ->
+                            owner.customNameplate(label.text)?.let { binding.elementId to it }
+                        }
+                    }
+                    .toMap(),
+                owner::nameplatePackViewers,
+            )
 
         private fun prepare(
             prepared: PreparedLobbyScene,
@@ -94,8 +125,9 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
             services: ServiceRegistry,
             admission: LobbyDialogueAdmission,
             metadataContract: LobbyDialogueHostContract?,
+            presentation: LobbyDialoguePresentationSettings,
         ): LobbySceneComposition {
-            val bindings = prepared.dialogueBindings(metadataContract)
+            val bindings = prepared.dialogueBindings(metadataContract, presentation)
             val owner =
                 if (bindings.isEmpty()) null
                 else
@@ -107,16 +139,10 @@ private constructor(val request: SceneRuntimeRequest, val dialogues: LobbyDialog
                         services.get<LobbyQueueService>(),
                         admission = admission,
                         metadataContract = metadataContract,
+                        presentation = presentation,
                     )
             try {
-                val labeled =
-                    if (owner == null) prepared
-                    else
-                        prepared.withDialogueLabels(
-                            bindings.associate { it.elementId to it.position },
-                            { elementId -> owner.npcDialogueViewers(elementId) },
-                            owner::captureGuideRenderers,
-                        )
+                val labeled = if (owner == null) prepared else labels(prepared, bindings, owner)
                 return LobbySceneComposition(
                     labeled.runtimeRequest(instance, services, owner),
                     owner,
