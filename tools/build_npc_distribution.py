@@ -216,6 +216,14 @@ def validate_compiled_content_reuse(args):
     return {'paths': paths, 'pins': pins, 'receipt': prior}
 
 
+
+def verify_compiled_source_provenance(metadata, source_hashes, prior_receipt=None):
+    # Production server bundles carry compiler/content identity; source pins belong to their receipt.
+    recorded = (prior_receipt.get('sourceArchivesSha256') if prior_receipt is not None
+                else metadata.get('sourceSha256'))
+    require_contract(recorded == source_hashes, 'Compiler source archive identity differs from the snapshot')
+
+
 def verify_reused_inputs(reuse, snapshots):
     for role, expected in reuse['pins'].items():
         require_contract(file_pin(snapshots[role], addon=role == 'addon') == expected,
@@ -722,8 +730,8 @@ def main():
                 bundle = strict_json(archive.read('bundle.json'))
         else:
             bundle = json.loads((pack_source / 'build/generated/npc-models/bundle.json').read_text())
-        if bundle['sourceSha256'] != source_hashes:
-            raise ValueError('Compiler source archive identity differs from the snapshot')
+        verify_compiled_source_provenance(bundle, source_hashes,
+                                          reuse['receipt'] if reuse is not None else None)
         with (staging / 'acceptance.log').open('w') as log:
             subprocess.run([
                 args.java, '-cp', str(jar), str(host_source / 'tools/NpcStageBundleAcceptance.java'),

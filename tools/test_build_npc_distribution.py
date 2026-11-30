@@ -379,6 +379,19 @@ class CompiledContentReuseTest(unittest.TestCase):
         self.assertIsInstance(self.preflight(arguments), ValueError)
 
 
+    def test_retained_server_bundle_uses_pinned_receipt_sources_and_generation_uses_its_manifest(self):
+        self.reuse_fixture()
+        expected = self.provenance['sourceArchivesSha256']
+        server_metadata = {'compilerVersion': 'grounds:original', 'contentId': 'f' * 64}
+        distribution.verify_compiled_source_provenance(server_metadata, expected, self.provenance)
+        with self.assertRaises(ValueError):
+            distribution.verify_compiled_source_provenance(server_metadata, expected)
+        generated = {'sourceSha256': expected}
+        distribution.verify_compiled_source_provenance(generated, expected)
+        wrong = dict(self.provenance, sourceArchivesSha256={'unqualified': '0' * 64})
+        with self.assertRaises(ValueError):
+            distribution.verify_compiled_source_provenance(generated, expected, wrong)
+
     def test_default_generation_does_not_require_or_select_retained_content(self):
         self.reuse_fixture()
         arguments = self.arguments()
