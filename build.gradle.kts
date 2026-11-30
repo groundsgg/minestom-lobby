@@ -102,7 +102,7 @@ tasks.processResources { dependsOn(packageDialogueContent) }
 
 val sceneVersion = providers.gradleProperty("sceneVersion").orElse("1.0.1")
 val npcVersion = providers.gradleProperty("npcVersion").orElse("2.1.0")
-val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("2.0.0")
+val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("2.1.0")
 
 application { mainClass.set("gg.grounds.minestom.lobby.bootstrap.MainKt") }
 
@@ -313,7 +313,7 @@ dependencies {
     implementation("gg.grounds:dialogue-json:${dialogueVersion.get()}")
     val dialogueAssetsJar = providers.gradleProperty("dialogueAssetsJar").orNull
     if (dialogueAssetsJar != null) implementation(files(dialogueAssetsJar))
-    else implementation("gg.grounds:resourcepacks-dialogue-runtime:0.0.0-edge.73.gcd709cad243b")
+    else implementation("gg.grounds:resourcepacks-dialogue-runtime:1.7.0-rc.1")
     if (existingNpcCatalog != null) implementation(files(existingNpcCatalog))
     else implementation("gg.grounds:resourcepacks-catalog:1.3.0")
     implementation("gg.grounds:npc-core:${npcVersion.get()}")
