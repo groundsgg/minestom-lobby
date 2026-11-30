@@ -156,6 +156,72 @@ def bounded_json(path, limit=JSON_LIMIT):
     return strict_json(data), data
 
 
+
+def validate_compiled_content_reuse(args):
+    """Pin a previously qualified asset cohort before Git, Gradle or output work."""
+    selected = (args.server_content_zip, args.server_content_sha256,
+                args.asset_receipt, args.asset_receipt_sha256)
+    if not any(selected):
+        return None
+    require_contract(all(selected) and args.catalog_jar and args.catalog_sha256,
+                     'Compiled content reuse requires content, receipt and existing catalog path/digest pairs')
+    for value in (args.server_content_sha256, args.asset_receipt_sha256, args.catalog_sha256,
+                  args.addon_sha256):
+        require_contract(re.fullmatch('[0-9a-f]{64}', value or '') is not None,
+                         'Compiled content reuse requires exact SHA-256 digests')
+    require_contract(re.fullmatch('[0-9a-f]{40}', args.addon_sha1 or '') is not None,
+                     'Compiled content reuse requires an exact addon SHA-1')
+    paths = {'serverContent': regular_path(args.server_content_zip),
+             'assetReceipt': regular_path(args.asset_receipt), 'catalog': regular_path(args.catalog_jar),
+             'addon': regular_path(args.addon), 'policy': regular_path(args.composite_policy)}
+    for collection in ('craftmasters', 'guildfolk', 'townfolk'):
+        name = 'Ginko-fantasy_' + collection + '_NPCs.zip'
+        paths['source:' + name] = regular_path(args.sources / name)
+    output = Path(os.path.abspath(args.output))
+    require_contract(not any(part.is_symlink() for part in (output, *output.parents)),
+                     'Compiled content output must not contain symlinks')
+    identities = set()
+    for path in paths.values():
+        identity = (path.stat().st_dev, path.stat().st_ino)
+        require_contract(identity not in identities and not path.is_relative_to(output),
+                         'Compiled content reuse inputs must not alias or overlap output')
+        identities.add(identity)
+    pins = {role: file_pin(path, addon=role == 'addon') for role, path in paths.items()}
+    for role, expected in (('serverContent', args.server_content_sha256),
+                           ('assetReceipt', args.asset_receipt_sha256), ('catalog', args.catalog_sha256),
+                           ('addon', args.addon_sha256)):
+        require_contract(pins[role]['sha256'] == expected, 'Compiled content reuse digest mismatch: ' + role)
+    require_contract(pins['addon']['sha1'] == args.addon_sha1, 'Compiled content reuse addon SHA-1 mismatch')
+    prior, data = bounded_json(paths['assetReceipt'])
+    require_contract(hashlib.sha256(data).hexdigest() == pins['assetReceipt']['sha256'],
+                     'Asset receipt changed during validation')
+    require_contract(type(prior) is dict and prior.get('qualified') is True,
+                     'Compiled content reuse requires a qualified asset receipt')
+    for field, role in (('serverContentSha256', 'serverContent'), ('policySha256', 'policy'),
+                        ('addonSha256', 'addon')):
+        require_contract(prior.get(field) == pins[role]['sha256'], 'Asset receipt mismatch: ' + field)
+    require_contract(prior.get('addonSha1') == pins['addon']['sha1'], 'Asset receipt addon SHA-1 mismatch')
+    sources = {role.removeprefix('source:'): pin['sha256'] for role, pin in pins.items()
+               if role.startswith('source:')}
+    require_contract(prior.get('sourceArchivesSha256') == sources, 'Asset receipt source archive mismatch')
+    catalog = prior.get('catalog')
+    require_contract(type(catalog) is dict and catalog.get('id') == 'grounds:resourcepacks' and
+                     catalog.get('sha256') == pins['catalog']['sha256'] and
+                     type(catalog.get('size')) is int and catalog['size'] == pins['catalog']['size'] and
+                     catalog.get('version') == existing_catalog_version(paths['catalog'], args.catalog_sha256),
+                     'Asset receipt catalog mismatch')
+    require_contract(type(prior.get('npcVersion')) is str and bool(prior['npcVersion']) and
+                     type(prior.get('importerArtifacts')) is list and bool(prior['importerArtifacts']),
+                     'Asset receipt compiler provenance is missing')
+    return {'paths': paths, 'pins': pins, 'receipt': prior}
+
+
+def verify_reused_inputs(reuse, snapshots):
+    for role, expected in reuse['pins'].items():
+        require_contract(file_pin(snapshots[role], addon=role == 'addon') == expected,
+                         'Reused asset changed during snapshot or qualification: ' + role)
+
+
 def fields(value, expected):
     require_contract(type(value) is dict and set(value) == set(expected), 'Unexpected dialogue JSON fields')
 
@@ -298,13 +364,15 @@ def verify_dialogue_profile(root, expected_scene_sha256, *, host_contract=None):
                 binding=dict(binding_pin, file='dialogue/binding.json'))
 
 
-def finalize_distribution(staging, output, receipt, dialogue_scene=None, expected_scene_sha256=None, *, java='java', host_contract=None):
+def finalize_distribution(staging, output, receipt, dialogue_scene=None, expected_scene_sha256=None, *, java='java', host_contract=None, reused_inputs=None):
     """The production publication boundary: exporter and final verification precede receipt/rename."""
     require_contract(host_contract is None or (type(host_contract) is str and host_contract in
                      ('grounds:lobby-guide', 'grounds:stage-dialogue')), 'Unsupported host contract')
     require_contract(host_contract is None or dialogue_scene is not None, 'Host contract requires dialogue scene')
     receipt = dict(receipt)
-    if dialogue_scene is not None:
+    if reused_inputs is not None:
+        verify_reused_inputs(*reused_inputs)
+    if dialogue_scene is not None or receipt.get('reusedCompiledContent') is True:
         # Freeze the earlier Stage/catalog qualification checkpoint, independently of export metadata.
         qualified_inputs = {
             'executable': {'sha256': receipt['jarSha256']},
@@ -319,6 +387,7 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
                                      for key, value in expected.items()),
                                  'Distribution input changed since qualification: ' + role)
         verify_qualified_inputs()
+    if dialogue_scene is not None:
         require_contract(file_pin(dialogue_scene / 'scene.json')['sha256'] == expected_scene_sha256,
                          'Dialogue scene snapshot changed before export')
         environment = {key: value for key, value in os.environ.items() if key.upper() in TOOLING_ENVIRONMENT}
@@ -330,10 +399,13 @@ def finalize_distribution(staging, output, receipt, dialogue_scene=None, expecte
                            check=True, env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=120)
         verify_qualified_inputs()
         receipt['dialogueProfile'] = verify_dialogue_profile(staging, expected_scene_sha256, host_contract=host_contract)
+    if reused_inputs is not None:
+        verify_reused_inputs(*reused_inputs)
     shutil.rmtree(staging / 'inputs')
     if dialogue_scene is not None:
         require_contract(verify_dialogue_profile(staging, expected_scene_sha256, host_contract=host_contract) == receipt['dialogueProfile'],
                          'Dialogue profile changed before publication')
+    if dialogue_scene is not None or receipt.get('reusedCompiledContent') is True:
         verify_qualified_inputs()
     require_contract(not output.exists(), 'Distribution output must not exist')
     try:
@@ -461,6 +533,10 @@ def main():
     parser.add_argument('--catalog-build-number', type=int, required=True)
     parser.add_argument('--catalog-jar', type=Path)
     parser.add_argument('--catalog-sha256')
+    parser.add_argument('--server-content-zip', type=Path)
+    parser.add_argument('--server-content-sha256')
+    parser.add_argument('--asset-receipt', type=Path)
+    parser.add_argument('--asset-receipt-sha256')
     parser.add_argument('--lobby-source', type=Path)
     parser.add_argument('--lobby-source-commit')
     parser.add_argument('--sources', type=Path, required=True)
@@ -479,6 +555,7 @@ def main():
     parser.add_argument('--npc-version', default='2.0.0')
     parser.add_argument('--npc-repository', type=Path)
     args = parser.parse_args()
+    reuse = validate_compiled_content_reuse(args)
     repo = Path(__file__).resolve().parents[1]
     for name in ('resourcepacks', 'sources', 'composite_policy', 'addon', 'map', 'output'):
         setattr(args, name, getattr(args, name).resolve())
@@ -525,6 +602,13 @@ def main():
         print('Build logs: ' + str(staging / 'build.log'), flush=True)
         inputs = staging / 'inputs'
         inputs.mkdir()
+        existing_content = None
+        reused_receipt = None
+        if reuse is not None:
+            existing_content = inputs / 'existing-content.zip'
+            reused_receipt = inputs / 'asset-receipt.json'
+            shutil.copyfile(reuse['paths']['serverContent'], existing_content)
+            shutil.copyfile(reuse['paths']['assetReceipt'], reused_receipt)
         existing_catalog = None
         if args.catalog_jar:
             existing_catalog = inputs / 'existing-catalog.jar'
@@ -578,7 +662,17 @@ def main():
         shutil.copyfile(args.addon, addon)
         if digest(addon) != args.addon_sha256 or digest(addon, 'sha1') != args.addon_sha1:
             raise ValueError('Addon changed during snapshot')
+        reused_inputs = None
+        if reuse is not None:
+            snapshots = {'serverContent': existing_content, 'assetReceipt': reused_receipt,
+                         'catalog': existing_catalog, 'addon': addon, 'policy': policy}
+            snapshots.update({'source:' + name: sources / name for name in source_hashes})
+            verify_reused_inputs(reuse, snapshots)
+            reused_inputs = (reuse, snapshots)
         command = [args.gradle or str(host_source / 'gradlew'), '--no-daemon', '--no-build-cache']
+        if existing_content is not None:
+            command += ['-PnpcExistingContentZip=' + str(existing_content),
+                        '-PnpcExistingContentSha256=' + args.server_content_sha256]
         if args.offline:
             command.append('--offline')
         if args.lobby_source:
@@ -603,6 +697,8 @@ def main():
         ]
         with (staging / 'build.log').open('w') as log:
             subprocess.run(command, cwd=host_source, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=1800)
+        if reused_inputs is not None:
+            verify_reused_inputs(*reused_inputs)
         results = host_source / 'build/private-npc/test-results/test'
         host_tests = verify_host_tests(results)
         shutil.copytree(results, staging / 'test-results')
@@ -612,10 +708,20 @@ def main():
         jar = staging / 'minestom-lobby.jar'
         shutil.copyfile(jars[0], jar)
         content = staging / 'server-content.zip'
-        shutil.copyfile(pack_source / 'build/generated/npc-models/server-content.zip', content)
+        shutil.copyfile(existing_content if existing_content is not None else
+                        pack_source / 'build/generated/npc-models/server-content.zip', content)
+        if reuse is not None:
+            require_contract(file_pin(content) == reuse['pins']['serverContent'],
+                             'Retained content changed before distribution assembly')
         models = verify_pair(jar, addon, args.addon_sha1, content)
         verify_shared_engine(jar)
-        bundle = json.loads((pack_source / 'build/generated/npc-models/bundle.json').read_text())
+        if reuse is not None:
+            with zipfile.ZipFile(content) as archive:
+                require_contract(archive.getinfo('bundle.json').file_size <= JSON_LIMIT,
+                                 'Retained content manifest exceeds size limit')
+                bundle = strict_json(archive.read('bundle.json'))
+        else:
+            bundle = json.loads((pack_source / 'build/generated/npc-models/bundle.json').read_text())
         if bundle['sourceSha256'] != source_hashes:
             raise ValueError('Compiler source archive identity differs from the snapshot')
         with (staging / 'acceptance.log').open('w') as log:
@@ -666,13 +772,23 @@ def main():
             'hostTests': host_tests,
             'serverContentSha256': digest(content),
             'npcVersion': args.npc_version,
-            'importerArtifacts': importer_hashes,
+            'importerArtifacts': [] if reuse is not None else importer_hashes,
             'acceptance': acceptance.strip(),
             'scope': 'Source build, full host tests, production scene loader and exact addon contract; native client acceptance and deployment are separate.',
         }
+        if reuse is not None:
+            receipt['reusedCompiledContent'] = True
+            receipt['providedImporterArtifacts'] = importer_hashes
+            receipt['assetCompilation'] = {
+                'compilerExecuted': False,
+                'compilerVersion': bundle['compilerVersion'],
+                'npcVersion': reuse['receipt']['npcVersion'],
+                'importerArtifacts': reuse['receipt']['importerArtifacts'],
+                'priorQualifiedReceipt': reuse['pins']['assetReceipt'],
+            }
         if receipt['addonSha256'] != args.addon_sha256:
             raise ValueError('Addon changed before distribution assembly')
-        receipt = finalize_distribution(staging, args.output, receipt, dialogue_scene, dialogue_scene_sha256, java=args.java, host_contract=args.dialogue_host_contract)
+        receipt = finalize_distribution(staging, args.output, receipt, dialogue_scene, dialogue_scene_sha256, java=args.java, host_contract=args.dialogue_host_contract, reused_inputs=reused_inputs)
     print(json.dumps(receipt, indent=2))
 
 

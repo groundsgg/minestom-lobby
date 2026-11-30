@@ -1,5 +1,6 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import groovy.json.JsonSlurper
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.zip.ZipFile
@@ -105,6 +106,33 @@ val dialogueVersion = providers.gradleProperty("dialogueVersion").orElse("2.0.0"
 
 application { mainClass.set("gg.grounds.minestom.lobby.bootstrap.MainKt") }
 
+val retainedNpcContent = providers.gradleProperty("npcExistingContentZip").orNull
+val retainedNpcContentSha256 = providers.gradleProperty("npcExistingContentSha256").orNull
+
+require((retainedNpcContent == null) == (retainedNpcContentSha256 == null)) {
+    "Retained NPC content requires both npcExistingContentZip and npcExistingContentSha256"
+}
+
+if (retainedNpcContent != null) {
+    require(
+        providers.gradleProperty("npcResourcepacksDirectory").isPresent &&
+            providers.gradleProperty("npcExistingCatalogJar").isPresent &&
+            providers.gradleProperty("npcAddonZip").isPresent
+    ) {
+        "Retained NPC content requires explicit private build, existing catalogue and addon"
+    }
+    require(retainedNpcContentSha256!!.matches(Regex("[0-9a-f]{64}"))) {
+        "Retained NPC content requires an exact SHA-256"
+    }
+    val selected = file(retainedNpcContent).toPath().toAbsolutePath().normalize()
+    require(
+        Files.isRegularFile(selected) &&
+            generateSequence(selected) { it.parent }.none(Files::isSymbolicLink)
+    ) {
+        "Retained NPC content must be a regular file without symlink aliases"
+    }
+}
+
 providers.gradleProperty("npcAddonZip").orNull?.let { addon ->
     require(providers.gradleProperty("npcResourcepacksDirectory").isPresent) {
         "NPC addon binding requires the private Resourcepacks source build"
@@ -115,16 +143,37 @@ providers.gradleProperty("npcAddonZip").orNull?.let { addon ->
     val contentIdFile =
         bindingDirectory.map { it.file("gg/grounds/minestom/lobby/npc-content-id.txt") }
     val contentBundle =
-        file(providers.gradleProperty("npcResourcepacksDirectory").get())
-            .resolve("build/generated/npc-models/server-content.zip")
+        retainedNpcContent?.let(::file)
+            ?: file(providers.gradleProperty("npcResourcepacksDirectory").get())
+                .resolve("build/generated/npc-models/server-content.zip")
     val generateNpcAddonBinding =
         tasks.register("generateNpcAddonBinding") {
-            dependsOn(gradle.includedBuild("resourcepacks").task(":compileNpcModels"))
+            if (retainedNpcContent == null) {
+                dependsOn(gradle.includedBuild("resourcepacks").task(":compileNpcModels"))
+            } else {
+                inputs.property("retainedNpcContentSha256", retainedNpcContentSha256!!)
+            }
             inputs.file(file(addon))
             inputs.file(contentBundle)
             outputs.file(contentIdFile)
             outputs.file(bindingFile)
             doLast {
+                if (retainedNpcContent != null) {
+                    val contentDigest = MessageDigest.getInstance("SHA-256")
+                    contentBundle.inputStream().use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            contentDigest.update(buffer, 0, count)
+                        }
+                    }
+                    require(
+                        HexFormat.of().formatHex(contentDigest.digest()) == retainedNpcContentSha256
+                    ) {
+                        "Retained NPC content differs from its pinned SHA-256"
+                    }
+                }
                 val digest = MessageDigest.getInstance("SHA-1")
                 file(addon).inputStream().use { input ->
                     val buffer = ByteArray(8192)

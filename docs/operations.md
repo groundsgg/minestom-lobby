@@ -380,6 +380,34 @@ digest. Model compilation still uses a fresh build identity; it never regenerate
 new catalogue bytes under the existing version. This lets a library or model
 packaging update retain a compatible published map without changing its pin.
 
+A runtime-only update can also retain an already qualified compiled content bundle.
+Supply both `--server-content-zip /private/server-content.zip` and
+`--server-content-sha256 EXACT_SHA256`, together with
+`--asset-receipt /private/qualified-receipt.json` and
+`--asset-receipt-sha256 EXACT_RECEIPT_SHA256`, plus the existing catalogue pair above.
+The pinned prior receipt must be qualified and match the content, catalogue, addon
+SHA-256/SHA-1, original source archives and composite-policy hashes. The builder
+checks this cohort before child processes, snapshots it and rechecks it through
+final assembly. Pinning the receipt establishes integrity and provenance; it is
+not an additional receipt authentication mechanism.
+
+This explicit reuse mode supplies the retained content through private Gradle
+properties `npcExistingContentZip` and `npcExistingContentSha256`. Binding reads
+that exact archive and omits the model-generation dependency only in this mode.
+The default generation path still compiles models and enforces compiler-policy
+identity. Reuse preserves the original compiler version and content ID; the
+required importer argument remains available for normal compilation but is not
+executed for reuse. The new private receipt records `compilerExecuted=false`,
+the pinned prior receipt and original compiler/importer provenance separately
+from the new host's runtime version and unused provided importer.
+
+Reused assets still require complete new-host tests without licensed skips,
+shared-engine and embedded-catalogue checks, production Scene/content/addon
+admission and, when selected, real seven-artifact Dialogue profile export plus
+final verification after cleanup. A failed check produces no qualified output.
+Keep reused bundles, private executables and all licensed inputs external to Git
+and public images; reuse does not authorize publication or deployment.
+
 Ordinary CI images keep licensed content external. At startup a read-only content
 volume can provide `server-content.zip`, the selected immutable neutral catalogue
 JAR and the exact `npc-addon-sha1.txt` / `npc-content-id.txt` binding resources.
