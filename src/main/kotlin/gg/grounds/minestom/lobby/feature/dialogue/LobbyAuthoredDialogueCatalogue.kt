@@ -39,10 +39,10 @@ internal object LobbyAuthoredDialogueCatalogue {
         }
 
     class Entry internal constructor(val validated: ValidatedDialogue) {
-        val defaultLocale: String = validated.definition().locales().defaultTag()
+        val defaultLocale: String = validated.definition.locales.defaultTag
         val supportedLocales: Set<String> =
-            java.util.Set.copyOf(validated.definition().locales().supported())
-        val texts: TextCatalog = validated.texts()
+            java.util.Set.copyOf(validated.definition.locales.supported)
+        val texts: TextCatalog = validated.texts
         val resolver: TextResolver = TextResolver.catalogue(texts, defaultLocale)
 
         fun locale(requested: String, revision: Long): LocaleContext {
@@ -131,13 +131,12 @@ internal object LobbyAuthoredDialogueCatalogue {
                 mutableMapOf<Pair<Set<String>, String>, MutableSet<Pair<String, String>>>()
             val result =
                 entries.mapValues { (id, source) ->
-                    val definition = source.definition()
-                    val supported = definition.locales().supported().toSet()
+                    val definition = source.definition
+                    val supported = definition.locales.supported.toSet()
                     val scoped =
                         scopedCatalogues.getOrPut(supported) {
-                            if (source.texts().locales().keys == supported) source.texts()
-                            else
-                                TextCatalog(source.texts().locales().filterKeys { it in supported })
+                            if (source.texts.locales.keys == supported) source.texts
+                            else TextCatalog(source.texts.locales.filterKeys { it in supported })
                         }
                     val report =
                         DialogueValidator()
@@ -148,9 +147,9 @@ internal object LobbyAuthoredDialogueCatalogue {
                                 ValidationLimits.defaults(),
                             )
                     require(report.isValid()) {
-                        "Runtime dialogue invalid (dialogue=$id, problems=${report.problems()})"
+                        "Runtime dialogue invalid (dialogue=$id, problems=${report.problems})"
                     }
-                    Entry(requireNotNull(report.validated())).also { entry ->
+                    Entry(requireNotNull(report.validated)).also { entry ->
                         preflightTexts(
                             id,
                             entry,
@@ -170,27 +169,25 @@ internal object LobbyAuthoredDialogueCatalogue {
             checked: MutableSet<Pair<String, String>>,
         ) {
             val messages =
-                entry.validated
-                    .definition()
-                    .nodes()
-                    .values
-                    .filterIsInstance<DialogueDefinition.Message>()
+                entry.validated.definition.nodes.values.filterIsInstance<
+                    DialogueDefinition.Message
+                >()
             for (locale in entry.supportedLocales) {
                 val context = entry.locale(locale, 0)
                 for (message in messages) {
-                    val keys = linkedSetOf(message.text())
-                    message.choices().forEach { keys.add(it.text) }
-                    val speakerKey = "speaker.${message.speaker()}"
+                    val keys = linkedSetOf(message.text)
+                    message.choices.forEach { keys.add(it.text) }
+                    val speakerKey = "speaker.${message.speaker}"
                     // Optional speaker names are requested only when present in this fallback
                     // chain.
                     if (
                         linkedSetOf(
-                                context.tag(),
-                                Locale.forLanguageTag(context.tag()).language,
-                                context.fallbackTag(),
+                                context.tag,
+                                Locale.forLanguageTag(context.tag).language,
+                                context.fallbackTag,
                                 entry.defaultLocale,
                             )
-                            .any { entry.texts.locales()[it]?.containsKey(speakerKey) == true }
+                            .any { entry.texts.locales[it]?.containsKey(speakerKey) == true }
                     )
                         keys.add(speakerKey)
                     for (key in keys) {
@@ -250,10 +247,10 @@ internal object LobbyAuthoredDialogueCatalogue {
                         profile.hostCatalogBytes,
                     )
                 )
-        require(loaded.isValid() && loaded.activated()) {
-            "Story catalogue invalid: ${loaded.problems()}"
+        require(loaded.isValid() && loaded.activated) {
+            "Story catalogue invalid: ${loaded.problems}"
         }
-        val entries = requireNotNull(loaded.candidate()).entries()
+        val entries = requireNotNull(loaded.candidate).entries
         require(
             entries.keys.none {
                 it in
@@ -264,12 +261,9 @@ internal object LobbyAuthoredDialogueCatalogue {
         }
         entries.forEach { (id, content) ->
             require(
-                content
-                    .definition()
-                    .nodes()
-                    .values
-                    .filterIsInstance<DialogueDefinition.Message>()
-                    .all { it.speaker() in speakers }
+                content.definition.nodes.values.filterIsInstance<DialogueDefinition.Message>().all {
+                    it.speaker in speakers
+                }
             ) {
                 "Story speaker has no explicit NPC binding (dialogue=$id)"
             }

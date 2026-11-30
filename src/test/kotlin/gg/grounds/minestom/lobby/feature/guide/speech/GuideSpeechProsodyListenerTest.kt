@@ -192,7 +192,7 @@ class GuideSpeechProsodyListenerTest {
 
     @Test
     fun `all current welcomes retain a complete greeting`() {
-        for ((locale, texts) in LobbyGuideContent.texts.locales()) Harness().use { h ->
+        for ((locale, texts) in LobbyGuideContent.texts.locales) Harness().use { h ->
             h.begin(texts.getValue("welcome"), "start", locale = locale)
             h.finish()
             assertTrue(
@@ -259,7 +259,7 @@ class GuideSpeechProsodyListenerTest {
 
     @Test
     fun `every real line preserves whole clips recent pair gaps and private output`() {
-        for ((locale, texts) in LobbyGuideContent.texts.locales()) for ((key, text) in
+        for ((locale, texts) in LobbyGuideContent.texts.locales) for ((key, text) in
             texts.filterKeys { !it.contains('.') }) for (seed in listOf(0, 7, 42)) for (frame in
             listOf(35_000_000L, 50_000_000L)) Harness(seed = seed).use { h ->
             h.begin(text, if (key == "welcome") "start" else key, locale = locale, at = frame)
@@ -427,7 +427,7 @@ class GuideSpeechProsodyListenerTest {
                     view,
                     "guide",
                     speaker,
-                    TypingTiming(view.sessionId(), visit, 1, delayOverride, entered, end),
+                    TypingTiming(view.sessionId, visit, 1, delayOverride, entered, end),
                 )
             )
             collect()

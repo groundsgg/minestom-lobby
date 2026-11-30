@@ -7,6 +7,7 @@ import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.scene.PreparedLobbyScene
 import gg.grounds.minestom.lobby.scene.RendererFixture
 import gg.grounds.minestom.lobby.scene.TestPlayer
+import gg.grounds.minestom.lobby.scene.createForTest
 import gg.grounds.modules.register
 import java.nio.file.Files
 import java.nio.file.Path
@@ -132,14 +133,14 @@ class LobbyAuthoredDialogueCatalogueTest {
         val generation = "lobby-dialogue-" + java.util.UUID.randomUUID()
         val entry =
             candidate.revalidate(scene(), mapOf(id to registration()), generation).getValue(id)
-        assertEquals(generation, entry.validated.catalog().generation())
-        assertEquals(setOf("fr-CA"), entry.texts.locales().keys)
+        assertEquals(generation, entry.validated.catalog.generation)
+        assertEquals(setOf("fr-CA"), entry.texts.locales.keys)
         val locale = entry.locale("en-AU", 7)
-        assertEquals("en-AU", locale.tag())
-        assertEquals("fr-CA", locale.fallbackTag())
+        assertEquals("en-AU", locale.tag)
+        assertEquals("fr-CA", locale.fallbackTag)
         for (emptyLanguage in listOf("", "und", "x-local")) {
-            assertEquals("fr-CA", entry.locale(emptyLanguage, 8).tag())
-            assertEquals(8L, entry.locale(emptyLanguage, 8).revision())
+            assertEquals("fr-CA", entry.locale(emptyLanguage, 8).tag)
+            assertEquals(8L, entry.locale(emptyLanguage, 8).revision)
         }
 
         val resolved =
@@ -308,6 +309,100 @@ class LobbyAuthoredDialogueCatalogueTest {
                 }
                 assertTrue(closed.isDone)
                 closed.join()
+            }
+        }
+    }
+
+    @Test
+    fun `authored composition keeps readable Guide fallback and honors packed replacement opt out`() {
+        net.minestom.server.MinecraftServer.init()
+        val prepared = prepare()
+        story(prepared)
+        val candidate = load(prepared)
+        for (replace in listOf(false, true)) {
+            RendererFixture().use { fixture ->
+                val selected = scene().copy(renderers = fixture.registry)
+                val composed =
+                    LobbySceneComposition.createAuthored(
+                        selected,
+                        fixture.instance,
+                        gg.grounds.modules.core.DefaultServiceRegistry().apply {
+                            register<gg.grounds.lobby.LobbyNavigatorService>(
+                                object : gg.grounds.lobby.LobbyNavigatorService {
+                                    override fun open(player: net.minestom.server.entity.Player) =
+                                        java.util.concurrent.CompletableFuture.completedFuture(true)
+                                }
+                            )
+                            register<gg.grounds.lobby.LobbyQueueService>(
+                                object : gg.grounds.lobby.LobbyQueueService {
+                                    override fun toggleQueue(
+                                        player: net.minestom.server.entity.Player,
+                                        modeId: String,
+                                    ) =
+                                        java.util.concurrent.CompletableFuture.completedFuture(
+                                            false
+                                        )
+
+                                    override fun openDuels(
+                                        player: net.minestom.server.entity.Player
+                                    ) = java.util.concurrent.CompletableFuture.completedFuture(true)
+                                }
+                            )
+                        },
+                        candidate,
+                        LobbyDialogueAdmission(false),
+                        presentation = LobbyDialoguePresentationSettings(replaceNpcLabels = replace),
+                    )
+                val owner = composed.dialogues!!
+                val player = fixture.player(net.minestom.server.coordinate.Pos(0.0, 0.0, 2.0))
+                val assets = StageDialogueAssets.load()
+                val npc =
+                    selected.scene.elements.filterIsInstance<gg.grounds.scene.format.Npc>().single()
+                try {
+                    owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
+                    val handle =
+                        composed.request.renderers
+                            .rendererFor(npc.body, gg.grounds.scene.format.AssetKind.NPC_BODY)!!
+                            .let { factory ->
+                                factory
+                                    .createForTest(
+                                        gg.grounds.scene.minestom.SceneAssetRenderContext(
+                                            fixture.instance,
+                                            npc.id,
+                                            null,
+                                            npc.body,
+                                            gg.grounds.minestom.lobby.scene.sceneTransform(),
+                                        )
+                                    )
+                                    .toCompletableFuture()
+                                    .join()
+                            }
+                    try {
+                        val labels =
+                            fixture.instance.entities.filterIsInstance<
+                                gg.grounds.npc.minestom.nameplate.NpcNameplate
+                            >()
+                        assertEquals(if (replace) 2 else 1, labels.size)
+                        val fallback =
+                            labels.single {
+                                net.kyori.adventure.text.serializer.plain
+                                    .PlainTextComponentSerializer
+                                    .plainText()
+                                    .serialize(
+                                        (it.entityMeta
+                                                as
+                                                net.minestom.server.entity.metadata.display.TextDisplayMeta)
+                                            .text
+                                    ) == "Guide"
+                            }
+                        assertEquals(!replace, player in fallback.viewers)
+                        assertEquals(LobbyDialogueHostContract.GUIDE, owner.authoredContract)
+                    } finally {
+                        handle.close()
+                    }
+                } finally {
+                    owner.closeAsync().toCompletableFuture().join()
+                }
             }
         }
     }
@@ -850,7 +945,7 @@ class LobbyAuthoredDialogueCatalogueTest {
                 assertEquals(1, opened, "A fresh message visit must not return to the root action")
             }
             try {
-                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 val start =
                     owner
                         .start(
@@ -1208,7 +1303,7 @@ class LobbyAuthoredDialogueCatalogueTest {
         val first = entries.getValue(id)
         val second = entries.getValue("story:second")
         assertSame(first.texts, second.texts)
-        assertEquals(setOf("en", "fr-CA"), first.texts.locales().keys)
+        assertEquals(setOf("en", "fr-CA"), first.texts.locales.keys)
         fun fallback(entry: LobbyAuthoredDialogueCatalogue.Entry) =
             entry.resolver
                 .resolve(

@@ -5,6 +5,7 @@ import gg.grounds.minestom.lobby.development.LobbyNpcAddonSelection
 import gg.grounds.minestom.lobby.development.stageDialoguePreviewEnabled
 import gg.grounds.minestom.lobby.development.stageNpcDemoEnabled
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueDistributionSelection
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePresentationSettings
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilotSettings
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
@@ -36,6 +37,11 @@ private constructor(private val environment: Map<String, String>, npcContentProp
         LobbyDialogueDistributionSelection(
             environment["GROUNDS_DIALOGUE_DISTRIBUTION"],
             environment["GROUNDS_DIALOGUE_BINDING_SHA256"],
+        )
+    val dialoguePresentation =
+        LobbyDialoguePresentationSettings(
+            replaceNpcLabels = environment["GROUNDS_DIALOGUE_REPLACE_NPC_LABELS"] != "false",
+            faceViewer = environment["GROUNDS_DIALOGUE_NPC_FACE_VIEWER"] == "true",
         )
     val npcContent =
         LobbyNpcContentSelection(npcContentProperty ?: environment["GROUNDS_NPC_CONTENT"])

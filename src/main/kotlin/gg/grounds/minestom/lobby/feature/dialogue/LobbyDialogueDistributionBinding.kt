@@ -128,8 +128,7 @@ internal object LobbyDialogueDistributionBinding {
             registration.actionProviders
                 .sortedBy { it.key }
                 .associate {
-                    it.key to
-                        mapOf("arguments" to it.spec.arguments(), "durable" to it.spec.durable())
+                    it.key to mapOf("arguments" to it.spec.arguments, "durable" to it.spec.durable)
                 }
         val manifest =
             gson.toJsonTree(

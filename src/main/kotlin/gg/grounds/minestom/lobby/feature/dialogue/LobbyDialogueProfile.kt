@@ -34,7 +34,7 @@ internal class LobbyDialogueProfile(
     init {
         registration.requireExportReady()
         val catalog = registration.catalog(generation)
-        require(roles.keys == catalog.speakers()) { "Unsupported dialogue speaker roles" }
+        require(roles.keys == catalog.speakers) { "Unsupported dialogue speaker roles" }
         fun text(value: String) = require(value.isNotBlank() && value.length <= 128)
         fun identifier(value: String) {
             text(value)
@@ -77,7 +77,7 @@ internal class LobbyDialogueProfile(
             identifier(role)
             text(binding.asset.value)
             require(binding.gestures.size <= 4096)
-            require(binding.gestures.keys.all { it in catalog.gestures() }) {
+            require(binding.gestures.keys.all { it in catalog.gestures }) {
                 "Unsupported dialogue gesture mapping for $role"
             }
             val asset =
@@ -113,22 +113,22 @@ internal class LobbyDialogueProfile(
             gson.toJson(
                 linkedMapOf(
                     "schemaVersion" to 1,
-                    "generation" to catalog.generation(),
-                    "speakers" to catalog.speakers().sorted(),
-                    "conditions" to catalog.conditions(),
+                    "generation" to catalog.generation,
+                    "speakers" to catalog.speakers.sorted(),
+                    "conditions" to catalog.conditions,
                     "actions" to
                         registration.actionProviders
                             .sortedBy { it.key }
                             .associate { provider ->
                                 provider.key to
                                     linkedMapOf(
-                                        "arguments" to provider.spec.arguments(),
-                                        "durable" to provider.spec.durable(),
+                                        "arguments" to provider.spec.arguments,
+                                        "durable" to provider.spec.durable,
                                     )
                             },
-                    "gestures" to catalog.gestures().sorted(),
-                    "capabilities" to catalog.capabilities().sorted(),
-                    "durableOutcomes" to catalog.durableOutcomes(),
+                    "gestures" to catalog.gestures.sorted(),
+                    "capabilities" to catalog.capabilities.sorted(),
+                    "durableOutcomes" to catalog.durableOutcomes,
                 )
             )
         fun reference(ref: CatalogReference) =

@@ -11,6 +11,33 @@ import org.junit.jupiter.api.Test
 
 class LobbyConfigurationTest {
     @Test
+    fun `dialogue presentation retains exact Stage flag defaults and frozen inputs`() {
+        val defaults = LobbyConfiguration.capture(emptyMap(), null).dialoguePresentation
+        assertTrue(defaults.replaceNpcLabels)
+        assertFalse(defaults.faceViewer)
+        for ((value, replace, face) in
+            listOf(
+                Triple("", true, false),
+                Triple("true", true, true),
+                Triple("false", false, false),
+                Triple("TRUE", true, false),
+                Triple("FALSE", true, false),
+                Triple(" false ", true, false),
+                Triple(" true ", true, false),
+            )) {
+            val env =
+                mutableMapOf(
+                    "GROUNDS_DIALOGUE_REPLACE_NPC_LABELS" to value,
+                    "GROUNDS_DIALOGUE_NPC_FACE_VIEWER" to value,
+                )
+            val captured = LobbyConfiguration.capture(env, null)
+            env.clear()
+            assertEquals(replace, captured.dialoguePresentation.replaceNpcLabels, value)
+            assertEquals(face, captured.dialoguePresentation.faceViewer, value)
+        }
+    }
+
+    @Test
     fun `valid pilot-only aggregate selection retains settings without reading capability`(
         @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path
     ) {

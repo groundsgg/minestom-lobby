@@ -8,6 +8,32 @@ import org.junit.jupiter.api.Test
 
 class GuideSpeechOutputTest {
     @Test
+    fun `shared scene speech dispatches and stops voice without private preparation`() {
+        var plays = 0
+        var stops = 0
+        val output =
+            GuideSpeechOutput(
+                { true },
+                { false },
+                null,
+                { plays++ },
+                { stops++ },
+                bank = testGuideVoiceBank(),
+            )
+        try {
+            output.beginSpeech(testSpeechContext(entered = System.nanoTime() - 35_000_000L))
+            output.reveal("a", 1)
+            assertEquals(1, plays)
+            output.stop(false)
+            assertEquals(1, stops)
+            output.close()
+            assertEquals(1, stops)
+        } finally {
+            output.close()
+        }
+    }
+
+    @Test
     fun `private motion pauses and resumes without changing another viewer`() {
         val a = Fixture()
         val b = Fixture()
@@ -148,15 +174,15 @@ class GuideSpeechOutputTest {
     fun `guide preferences preserve visual effects and honor explicit reduced motion`() {
         for (reduced in listOf(false, true)) {
             val preferences = LobbyDialogues.guidePreferences(reduced)
-            assertEquals(reduced, preferences.reducedMotion())
-            assertEquals("true", preferences.effects()["typingSound"])
-            assertEquals("true", preferences.effects()["choiceSounds"])
-            assertEquals("true", preferences.effects()["npcBackdrop"])
-            assertEquals("true", preferences.effects()["vignette"])
-            assertEquals("250", preferences.effects()["npcEffectsFadeMs"])
-            assertEquals("0.35", preferences.effects()["npcVerticalOffset"])
+            assertEquals(reduced, preferences.reducedMotion)
+            assertEquals("true", preferences.effects["typingSound"])
+            assertEquals("true", preferences.effects["choiceSounds"])
+            assertEquals("true", preferences.effects["npcBackdrop"])
+            assertEquals("true", preferences.effects["vignette"])
+            assertEquals("250", preferences.effects["npcEffectsFadeMs"])
+            assertEquals("0.35", preferences.effects["npcVerticalOffset"])
         }
-        assertEquals(java.time.Duration.ZERO, LobbyDialogues.defaultTheme().transition())
+        assertEquals(java.time.Duration.ZERO, LobbyDialogues.defaultTheme().transition)
     }
 
     @Test

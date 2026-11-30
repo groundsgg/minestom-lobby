@@ -13,56 +13,54 @@ class LobbyGuideContentTest {
     @Test
     fun `validated content supports its declared locales with complete navigation`() {
         val validated = LobbyGuideContent.validated("guide-test")
-        val definition = validated.definition()
+        val definition = validated.definition
 
-        assertEquals(LobbyGuideContent.DIALOGUE_ID, definition.id())
-        assertTrue(
-            LobbyGuideContent.texts.locales().keys.containsAll(definition.locales().supported())
-        )
-        assertEquals(setOf(LobbyGuideContent.SPEAKER_ROLE), validated.catalog().speakers())
+        assertEquals(LobbyGuideContent.DIALOGUE_ID, definition.id)
+        assertTrue(LobbyGuideContent.texts.locales.keys.containsAll(definition.locales.supported))
+        assertEquals(setOf(LobbyGuideContent.SPEAKER_ROLE), validated.catalog.speakers)
 
-        val root = definition.nodes()[definition.entry()] as Message
+        val root = definition.nodes[definition.entry] as Message
         assertEquals(
             setOf("games", "travel", "orientation", "goodbye"),
-            root.choices().map { it.id }.toSet(),
+            root.choices.map { it.id }.toSet(),
         )
-        root.choices().forEach { assertNotNull(definition.nodes()[it.to]) }
+        root.choices.forEach { assertNotNull(definition.nodes[it.to]) }
 
         val backChoices =
-            definition.nodes().values.filterIsInstance<Message>().flatMap { message ->
-                message.choices().filter { it.id == "back" }
+            definition.nodes.values.filterIsInstance<Message>().flatMap { message ->
+                message.choices.filter { it.id == "back" }
             }
         assertTrue(backChoices.isNotEmpty())
-        assertTrue(backChoices.all { it.to == definition.entry() })
-        assertTrue(definition.nodes().values.filterIsInstance<End>().isNotEmpty())
+        assertTrue(backChoices.all { it.to == definition.entry })
+        assertTrue(definition.nodes.values.filterIsInstance<End>().isNotEmpty())
     }
 
     @Test
     fun `menu actions are explicit non-durable providers and every outcome is handled`() {
         val validated = LobbyGuideContent.validated("guide-test")
-        val actions = validated.catalog().actions()
+        val actions = validated.catalog.actions
 
         assertEquals(
             setOf(LobbyGuideContent.NAVIGATOR_ACTION, LobbyGuideContent.DUELS_ACTION),
             actions.keys,
         )
-        assertTrue(actions.values.all { it.arguments().isEmpty() && !it.durable() })
+        assertTrue(actions.values.all { it.arguments.isEmpty() && !it.durable })
 
-        val definition = validated.definition()
-        val actionNodes = definition.nodes().values.filterIsInstance<Action>()
+        val definition = validated.definition
+        val actionNodes = definition.nodes.values.filterIsInstance<Action>()
         assertEquals(2, actionNodes.size)
         actionNodes.forEach { action ->
-            assertTrue(action.arguments().isEmpty())
-            assertEquals("menu_unavailable", action.onRejected())
-            assertEquals("menu_unavailable", action.onUnavailable())
-            assertEquals("menu_unavailable", action.onUncertain())
-            assertEquals("end", action.onSuccess())
-            assertTrue(action.key() in actions.keys)
+            assertTrue(action.arguments.isEmpty())
+            assertEquals("menu_unavailable", action.onRejected)
+            assertEquals("menu_unavailable", action.onUnavailable)
+            assertEquals("menu_unavailable", action.onUncertain)
+            assertEquals("end", action.onSuccess)
+            assertTrue(action.key in actions.keys)
         }
 
         assertEquals(LobbySceneCatalogs.OPEN_NAVIGATOR.value, LobbyGuideContent.NAVIGATOR_ACTION)
         assertEquals(LobbySceneCatalogs.OPEN_DUEL_MENU.value, LobbyGuideContent.DUELS_ACTION)
-        assertTrue(definition.nodes()["end"] is End)
-        assertEquals("end", (definition.nodes()["farewell"] as Message).next())
+        assertTrue(definition.nodes["end"] is End)
+        assertEquals("end", (definition.nodes["farewell"] as Message).next)
     }
 }

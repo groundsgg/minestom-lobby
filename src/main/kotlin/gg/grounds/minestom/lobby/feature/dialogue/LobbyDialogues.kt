@@ -17,6 +17,7 @@ import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechListener
 import gg.grounds.minestom.lobby.feature.guide.speech.GuideVoiceBank
 import gg.grounds.minestom.lobby.scene.LobbySceneDialogueStarter
+import gg.grounds.minestom.lobby.scene.StageDialogueLabel
 import gg.grounds.scene.format.LocalId
 import gg.grounds.scene.format.SceneHand
 import gg.grounds.scene.format.SceneTrigger
@@ -55,6 +56,8 @@ internal class LobbyDialogues(
     private val generation: String = "lobby-dialogue-" + UUID.randomUUID(),
     actualRegistrations: Map<String, LobbyDialogueHostRegistration>? = null,
     private val authoredEntries: Map<String, LobbyAuthoredDialogueCatalogue.Entry> = emptyMap(),
+    private val presentation: LobbyDialoguePresentationSettings =
+        LobbyDialoguePresentationSettings(),
 ) : LobbySceneDialogueStarter {
     private val sessions = LobbyDialogueSessions(instance)
     private val voiceBank = GuideVoiceBank.load(assets.entries()[GuideVoiceBank.PATH])
@@ -64,6 +67,26 @@ internal class LobbyDialogues(
     internal fun captureGuideRenderers(
         delegate: gg.grounds.scene.minestom.SceneAssetRendererRegistry
     ) = guideNpcs.renderers(delegate)
+
+    internal fun nameplatePackViewers() = sessions.nameplatePackViewers()
+
+    internal fun customNameplate(
+        text: net.kyori.adventure.text.Component
+    ): net.kyori.adventure.text.Component? {
+        if (!proxyPackEnabled) return null
+        val name =
+            net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(text)
+        return try {
+            gg.grounds.dialogue.minestom.render
+                .MinecraftWidgetEncoder()
+                .encodeSpeakerNameplate(name, "und", theme, assets)
+        } catch (_: gg.grounds.dialogue.presentation.DialoguePresenter.FallbackRequired) {
+            null
+        } catch (_: gg.grounds.dialogue.core.runtime.DialogueFailure) {
+            null
+        }
+    }
 
     internal val registrations =
         java.util.Collections.unmodifiableMap(
@@ -141,8 +164,11 @@ internal class LobbyDialogues(
                     state.revision,
                     state.ready && proxyPackEnabled,
                 )
-            if (accepted && state.ready && proxyPackEnabled)
-                session?.ticket?.updatePreferences(preferences(session))
+            if (accepted) {
+                val ready = state.ready && proxyPackEnabled && state.pin == assets.pin
+                sessions.nameplatePackReady(player, ready)
+                if (ready) session?.ticket?.updatePreferences(preferences(session))
+            }
         }
     }
 
@@ -181,11 +207,11 @@ internal class LobbyDialogues(
             sessions.admit(
                 context.player,
                 binding,
-                validated.definition().locales().defaultTag(),
+                validated.definition.locales.defaultTag,
                 locales::initialize,
             ) { session ->
                 val entry = authoredEntries[dialogue]
-                val texts = validated.texts()
+                val texts = validated.texts
                 val services =
                     DialogueServices(
                         generation,
@@ -229,9 +255,17 @@ internal class LobbyDialogues(
                                         )
                                 ),
                                 null,
-                                InputProfile.defaults(),
+                                DIALOGUE_INPUT,
                                 0,
                                 speechListener,
+                                { binding.replacementLabel?.hideFor(context.player) },
+                                { position, duration ->
+                                    binding.replacementLabel?.riseFor(
+                                        context.player,
+                                        position,
+                                        duration,
+                                    )
+                                },
                             )
                         )
                     } catch (failure: Throwable) {
@@ -248,9 +282,25 @@ internal class LobbyDialogues(
             }
         }
 
-    private fun preferences(session: LobbyDialogueSessions.Session): PresentationPreferences =
-        if (!isGuide(session.binding)) NPC_PREFERENCES
-        else guidePreferences(reducedMotion(session.player))
+    private fun preferences(session: LobbyDialogueSessions.Session): PresentationPreferences {
+        val motionReduced = reducedMotion(session.player)
+        val base =
+            if (isGuide(session.binding)) guidePreferences(motionReduced) else NPC_PREFERENCES
+        val position = session.binding.replacementLabel?.position
+        val effects = base.effects + ("npcFaceViewer" to presentation.faceViewer.toString())
+        val nameplateEffects =
+            if (position == null) effects
+            else
+                effects +
+                    ("npcSpeakerLabelStartHeight" to
+                        (position.y() - session.binding.position.y()).toString())
+        return PresentationPreferences(
+            base.surfaceKey,
+            base.graphemeDelay,
+            if (position == null) base.reducedMotion else motionReduced,
+            nameplateEffects,
+        )
+    }
 
     private fun speechListener(
         session: LobbyDialogueSessions.Session
@@ -262,18 +312,10 @@ internal class LobbyDialogues(
                 session.binding.position,
                 { sessions.speechCurrent(session) },
                 { reducedMotion(session.player) },
-                { guard ->
-                    guideNpcs.prepare(
-                        session.binding.elementId,
-                        gg.grounds.npc.minestom.presentation.NpcPresentationOptions.builder(
-                                session.player
-                            )
-                            .publicationGuard(guard)
-                            .build(),
-                    )
-                },
+                // Keep the Scene model and its client entity IDs during speech.
+                null,
                 checkNotNull(voiceBank),
-                NPC_PREFERENCES.graphemeDelay(),
+                NPC_PREFERENCES.graphemeDelay,
             )
             .also { session.speech = it }
 
@@ -304,11 +346,22 @@ internal class LobbyDialogues(
 
         internal fun guidePreferences(reducedMotion: Boolean) =
             PresentationPreferences(
-                NPC_PREFERENCES.surfaceKey(),
-                NPC_PREFERENCES.graphemeDelay(),
+                NPC_PREFERENCES.surfaceKey,
+                NPC_PREFERENCES.graphemeDelay,
                 reducedMotion,
-                NPC_PREFERENCES.effects(),
+                NPC_PREFERENCES.effects,
             )
+
+        private val DIALOGUE_INPUT =
+            InputProfile.defaults().let { defaults ->
+                InputProfile(
+                    defaults.open,
+                    setOf(InputProfile.Trigger.ATTACK, InputProfile.Trigger.SWAP_HANDS),
+                    InputProfile.Trigger.ATTACK,
+                    defaults.scroll,
+                    defaults.quietPeriod,
+                )
+            }
 
         private val NPC_PREFERENCES =
             PresentationPreferences(
@@ -332,4 +385,6 @@ internal data class LobbyDialogueBinding(
     val position: Pos,
     val dialogue: String,
     val speaker: String,
+    val replacementLabel: StageDialogueLabel? = null,
+    val standaloneLabel: StageDialogueLabel? = null,
 )

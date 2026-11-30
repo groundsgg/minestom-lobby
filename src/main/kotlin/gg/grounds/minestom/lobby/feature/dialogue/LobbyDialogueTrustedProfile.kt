@@ -63,9 +63,9 @@ private constructor(
                     .contentEquals(hostBytes)
             )
             val context = DialogueJsonCodec().prepareContext(emptyMap(), hostBytes)
-            require(context.isValid()) { "Invalid trusted host catalogue: ${context.problems()}" }
+            require(context.isValid()) { "Invalid trusted host catalogue: ${context.problems}" }
             require(
-                context.context()!!.catalog() ==
+                context.context!!.catalog ==
                     LobbyDialogueHostRegistration.create(contract, contract.builtInDialogueId)
                         .catalog(generation)
             ) {

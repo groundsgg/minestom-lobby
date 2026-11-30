@@ -14,6 +14,7 @@ import gg.grounds.dialogue.core.validation.HostCatalog
 import gg.grounds.dialogue.core.validation.ValidatedDialogue
 import gg.grounds.dialogue.core.validation.ValidationLimits
 import gg.grounds.dialogue.minestom.asset.AssetBundle
+import gg.grounds.dialogue.presentation.ControlGlyphs
 import gg.grounds.lobby.scene.LobbySceneCatalogs
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueBinding
@@ -248,7 +249,7 @@ class StageLobbyDialogueTest {
                 ),
                 ValidationLimits.defaults(),
             )
-            .let { requireNotNull(it.validated()) { it.problems().toString() } }
+            .let { requireNotNull(it.validated) { it.problems.toString() } }
 
     @Test
     fun `regional and unsupported Guide refresh preserve native speech`() {
@@ -321,9 +322,16 @@ class StageLobbyDialogueTest {
                     net.minestom.server.event.player.PlayerPacketEvent(
                         player,
                         net.minestom.server.network.packet.client.play.ClientPlayerActionPacket(
-                            net.minestom.server.network.packet.client.play.ClientPlayerActionPacket
-                                .Status
-                                .SWAP_ITEM_HAND,
+                            if (requested == "en-US")
+                                net.minestom.server.network.packet.client.play
+                                    .ClientPlayerActionPacket
+                                    .Status
+                                    .STARTED_DIGGING
+                            else
+                                net.minestom.server.network.packet.client.play
+                                    .ClientPlayerActionPacket
+                                    .Status
+                                    .SWAP_ITEM_HAND,
                             net.minestom.server.coordinate.Vec.ZERO,
                             net.minestom.server.instance.block.BlockFace.TOP,
                             ++sequence,
@@ -337,7 +345,7 @@ class StageLobbyDialogueTest {
                 )
             }
             try {
-                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 assertEquals(
                     SceneActionResult.Success,
                     await(
@@ -413,6 +421,14 @@ class StageLobbyDialogueTest {
                 assertTrue(texts.any { it.contains(speech) }, texts.toString())
                 assertTrue(texts.any { it.contains(answer) }, texts.toString())
                 assertTrue(texts.any { it.contains(hint) }, texts.toString())
+                assertTrue(
+                    texts.any { it.contains(hint) && it.contains(ControlGlyphs.ATTACK) },
+                    texts.toString(),
+                )
+                assertFalse(
+                    texts.any { it.contains(hint) && it.contains(ControlGlyphs.USE) },
+                    texts.toString(),
+                )
                 assertFalse(texts.any { it.contains(staleAnswer) }, texts.toString())
                 assertTrue(
                     npcTextDisplays(player, fixture.instance).none { bystander in it.viewers }
@@ -430,7 +446,7 @@ class StageLobbyDialogueTest {
                 )
             }
             try {
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 assertEquals(
                     SceneActionResult.Success,
                     await(
@@ -985,7 +1001,7 @@ class StageLobbyDialogueTest {
     }
 
     @Test
-    fun `Stage USE hint uses the private control glyph and keeps the translated action verb`() {
+    fun `Stage attack hint uses the private control glyph and keeps the translated action verb`() {
         dialogueFixture().use { fixture ->
             val identity = SceneRuntimeIdentity(SceneId("test:input-icon"), "lobby/mainlobby", 19)
             val assets = StageDialogueAssets.load()
@@ -1023,7 +1039,7 @@ class StageLobbyDialogueTest {
                         fixture.instance,
                     ),
                 )
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 val serializer = PlainTextComponentSerializer.plainText()
                 tickUntil(fixture.instance) {
                     val visibleTexts =
@@ -1048,24 +1064,24 @@ class StageLobbyDialogueTest {
                 assertTrue(hintDisplays.isNotEmpty(), "Expected the translated reveal hint display")
                 assertTrue(
                     hintDisplays.all { player in it.viewers },
-                    "The USE hint should be visible to the dialogue player",
+                    "The attack hint should be visible to the dialogue player",
                 )
                 assertTrue(
                     hintDisplays.none { bystander in it.viewers },
-                    "The USE hint should remain private to the dialogue player",
+                    "The attack hint should remain private to the dialogue player",
                 )
                 assertTrue(
-                    hintTexts.any { it.contains("\uE791") },
-                    "Expected the USE control glyph U+E791 in the hint, got $hintTexts",
+                    hintTexts.any { it.contains(ControlGlyphs.ATTACK) },
+                    "Expected the attack control glyph U+E790 in the hint, got $hintTexts",
                 )
                 assertTrue(hintTexts.any { it.contains("Text anzeigen") }, hintTexts.toString())
                 assertFalse(
-                    hintTexts.any { it.contains("Benutzen") },
+                    hintTexts.any { it.contains("Angreifen") },
                     "The input action label should be replaced by its control glyph: $hintTexts",
                 )
                 assertFalse(
-                    hintTexts.any { Regex("\\bUse\\b").containsMatchIn(it) },
-                    "The input action label should not retain a separate Use word: $hintTexts",
+                    hintTexts.any { Regex("\\bAttack\\b").containsMatchIn(it) },
+                    "The input action label should not retain a separate Attack word: $hintTexts",
                 )
             } finally {
                 await(starter.closeAsync(), fixture.instance)
@@ -1113,7 +1129,7 @@ class StageLobbyDialogueTest {
                         fixture.instance,
                     ),
                 )
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 var backdropOpacitiesAtFirstAppearance: List<Int>? = null
                 tickUntil(fixture.instance) {
                     val backdrops = backdropDisplays(fixture.instance)
@@ -1238,7 +1254,7 @@ class StageLobbyDialogueTest {
                 )
                 assertEquals("chat", starter.presentation(player)!!.effectiveSurface)
                 assertTrue(effects(player).isEmpty())
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 var firstVisibleBackdropOpacity: Int? = null
                 var fullyOpaqueBackdropDuringVignetteFade = false
                 tickUntil(fixture.instance) {
@@ -1285,7 +1301,7 @@ class StageLobbyDialogueTest {
                 label.update(0)
                 assertFalse(player in label.viewers)
                 assertTrue(other in label.viewers)
-                starter.confirmPack(player, DialoguePackReadiness.State(2, false, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(2, false, assets.pin))
                 tickUntil(fixture.instance) {
                     starter.presentation(player)!!.effectiveSurface == "chat" &&
                         effects(player).isEmpty()
@@ -1294,10 +1310,10 @@ class StageLobbyDialogueTest {
                 assertTrue(effects(player).isEmpty())
                 label.update(0)
                 assertTrue(player in label.viewers)
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 assertEquals("chat", starter.presentation(player)!!.effectiveSurface)
 
-                starter.confirmPack(player, DialoguePackReadiness.State(3, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(3, true, assets.pin))
                 tickUntil(fixture.instance) {
                     starter.presentation(player)!!.effectiveSurface == "npc" &&
                         isStableVignetteEntry(effects(player))
@@ -1365,7 +1381,7 @@ class StageLobbyDialogueTest {
                         fixture.instance,
                     ),
                 )
-                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin()))
+                starter.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
                 tickUntil(fixture.instance) { isStableVignetteEntry(effects(player)) }
                 assertTrue(isStableVignetteEntry(effects(player)), effects(player).toString())
 
@@ -1407,6 +1423,454 @@ class StageLobbyDialogueTest {
                 renderer.createScoped(context, TestLabelLifetime())
             }
             assertFalse(delegateStarted)
+        }
+    }
+
+    @Test
+    fun `dialogue nameplate lease hides only the speaker audience immediately`() {
+        dialogueFixture().use { fixture ->
+            val player = fixture.player(Pos(0.0, 0.0, 2.0))
+            val other = fixture.player(Pos(1.0, 0.0, 2.0))
+            val nameplate =
+                StageDialogueLabel(LocalId("demo-bounce"), Component.text("Title"), Pos.ZERO)
+            val lifetime = TestLabelLifetime()
+            val label = nameplate.attach(fixture.instance, lifetime, ::emptySet)
+            tickUntil(fixture.instance) { player in label.viewers && other in label.viewers }
+
+            val lease = checkNotNull(nameplate.hideFor(player))
+            assertFalse(player in label.viewers)
+            assertTrue(other in label.viewers)
+            fixture.instance.tick(0)
+            assertFalse(player in label.viewers)
+            lease.close()
+            assertTrue(player in label.viewers)
+
+            lifetime.invalidate()
+            await(checkNotNull(lifetime.cleanup), fixture.instance)
+            assertNull(nameplate.hideFor(player))
+        }
+    }
+
+    @Test
+    fun `packed guide label returns after the dialogue and has a readable fallback`() {
+        dialogueFixture().use { fixture ->
+            val player = fixture.player(Pos(0.0, 0.0, 2.0))
+            val other = fixture.player(Pos(1.0, 0.0, 2.0))
+            val nameplate =
+                StageDialogueLabel(LocalId("demo-bounce"), Component.text("Guide"), Pos.ZERO)
+            val lifetime = TestLabelLifetime()
+            var packed = setOf(player)
+            val fallback =
+                nameplate.attach(
+                    fixture.instance,
+                    lifetime,
+                    ::emptySet,
+                    Component.text("Custom"),
+                    { packed },
+                )
+            val custom =
+                fixture.instance.entities
+                    .filterIsInstance<gg.grounds.npc.minestom.nameplate.NpcNameplate>()
+                    .single { it !== fallback }
+            tickUntil(fixture.instance) { player in custom.viewers && other in fallback.viewers }
+            assertFalse(player in fallback.viewers)
+            assertFalse(other in custom.viewers)
+            for (label in listOf(fallback, custom)) {
+                assertEquals(
+                    net.minestom.server.entity.metadata.display.AbstractDisplayMeta
+                        .BillboardConstraints
+                        .VERTICAL,
+                    (label.entityMeta as TextDisplayMeta).billboardRenderConstraints,
+                )
+            }
+
+            val lease = checkNotNull(nameplate.hideFor(player))
+            assertFalse(player in custom.viewers)
+            packed = emptySet()
+            fallback.update(0)
+            custom.update(0)
+            assertFalse(player in fallback.viewers)
+            packed = setOf(player)
+            fallback.update(0)
+            custom.update(0)
+            lease.close()
+            assertTrue(player in custom.viewers)
+            assertTrue(other in fallback.viewers)
+
+            packed = emptySet()
+            fallback.update(0)
+            custom.update(0)
+            assertTrue(player in fallback.viewers)
+            assertFalse(player in custom.viewers)
+
+            lifetime.invalidate()
+            await(checkNotNull(lifetime.cleanup), fixture.instance)
+            assertTrue(custom.isRemoved)
+            assertTrue(fallback.isRemoved)
+        }
+    }
+
+    @Test
+    fun `opening and closing the guide dialogue preserves the nameplate entity for both players`() {
+        dialogueFixture().use { fixture ->
+            val viewer = fixture.player(Pos(0.75, 0.0, 2.0))
+            val other = fixture.player(Pos(1.0, 0.0, 2.0))
+            val station = LocalId("spawn-guide")
+            val label =
+                StageDialogueLabel(station, Component.text("Guide"), Pos(0.0, 2.2, 0.0, 30f, 0f))
+            val identity =
+                SceneRuntimeIdentity(SceneId("test:guide-nameplate"), "lobby/mainlobby", 19)
+            val assets = StageDialogueAssets.load()
+            val owner =
+                LobbyDialogues(
+                    fixture.instance,
+                    identity,
+                    listOf(
+                        LobbyDialogueBinding(
+                            station,
+                            Pos.ZERO,
+                            LobbyGuideContent.DIALOGUE_ID,
+                            "guide",
+                            label,
+                        )
+                    ),
+                    assets = assets,
+                    proxyPackEnabled = true,
+                )
+            val lifetime = TestLabelLifetime()
+            try {
+                for (player in listOf(viewer, other)) {
+                    owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
+                }
+                val fallback =
+                    label.attach(
+                        fixture.instance,
+                        lifetime,
+                        ::emptySet,
+                        checkNotNull(owner.customNameplate(label.text)),
+                        owner::nameplatePackViewers,
+                    )
+                val display =
+                    fixture.instance.entities
+                        .filterIsInstance<gg.grounds.npc.minestom.nameplate.NpcNameplate>()
+                        .single { it !== fallback }
+                tickUntil(fixture.instance) {
+                    viewer in display.viewers && other in display.viewers
+                }
+                assertTrue(viewer in display.viewers && other in display.viewers)
+                viewer.connection.packets.clear()
+                other.connection.packets.clear()
+                val context =
+                    SceneActionContext(
+                        identity,
+                        viewer,
+                        station,
+                        SceneTrigger.RIGHT_CLICK,
+                        SceneHand.MAIN,
+                        System.nanoTime(),
+                        emptyMap(),
+                        SceneViewerVisualState(),
+                    )
+                assertEquals(
+                    SceneActionResult.Success,
+                    await(
+                        owner.start(context, LobbyGuideContent.DIALOGUE_ID, "guide"),
+                        fixture.instance,
+                    ),
+                )
+                tickUntil(fixture.instance) {
+                    owner.presentation(viewer)?.effectiveSurface == "npc"
+                }
+                assertEquals("npc", owner.presentation(viewer)?.effectiveSurface)
+                assertTrue(viewer in display.viewers && other in display.viewers)
+                val backdrops = backdropDisplays(fixture.instance).toSet()
+                val panels =
+                    npcTextDisplays(viewer, fixture.instance)
+                        .filter { it !== display && it !== fallback && it !in backdrops }
+                        .map { it.entityId }
+                        .toSet()
+                assertTrue(panels.isNotEmpty())
+                await(viewer.teleport(Pos(0.0, 0.0, 8.0)), fixture.instance)
+                tickUntil(fixture.instance) {
+                    EventDispatcher.call(PlayerTickEvent(viewer))
+                    owner.presentation(viewer)?.diagnostic == "CLOSED"
+                }
+                assertEquals("CLOSED", owner.presentation(viewer)?.diagnostic)
+
+                val packets = viewer.connection.packets
+                assertFalse(
+                    packets
+                        .filterIsInstance<
+                            net.minestom.server.network.packet.server.play.DestroyEntitiesPacket
+                        >()
+                        .any { display.entityId in it.entityIds() }
+                )
+                assertTrue(viewer.connection.spawns(display.entityId).isEmpty())
+                val changes =
+                    packets
+                        .filterIsInstance<
+                            net.minestom.server.network.packet.server.play.EntityMetaDataPacket
+                        >()
+                        .filter { it.entityId() == display.entityId }
+                val translation = net.minestom.server.entity.MetadataDef.Display.TRANSLATION.index()
+                val heights =
+                    changes
+                        .mapNotNull {
+                            it.entries()[translation]?.value()
+                                as? net.minestom.server.coordinate.Point
+                        }
+                        .map { it.y() }
+                assertTrue(heights.first() > 0.2)
+                assertEquals(-0.016, heights.last(), 1e-6)
+                val restorationIndex = packets.indexOfLast { it === changes.last() }
+                val removed =
+                    packets
+                        .take(restorationIndex)
+                        .filterIsInstance<
+                            net.minestom.server.network.packet.server.play.DestroyEntitiesPacket
+                        >()
+                        .flatMap { it.entityIds() }
+                assertTrue(removed.containsAll(panels))
+
+                val interpolation =
+                    net.minestom.server.entity.MetadataDef.Display
+                        .TRANSFORMATION_INTERPOLATION_DURATION
+                        .index()
+                assertEquals(5, changes.first().entries()[interpolation]?.value())
+                assertEquals(5, changes.last().entries()[interpolation]?.value())
+                val billboard =
+                    net.minestom.server.entity.MetadataDef.Display.BILLBOARD_CONSTRAINTS.index()
+                assertEquals(
+                    net.minestom.server.entity.metadata.display.AbstractDisplayMeta
+                        .BillboardConstraints
+                        .FIXED
+                        .ordinal
+                        .toByte(),
+                    changes.first().entries()[billboard]?.value(),
+                )
+                assertEquals(
+                    net.minestom.server.entity.metadata.display.AbstractDisplayMeta
+                        .BillboardConstraints
+                        .VERTICAL
+                        .ordinal
+                        .toByte(),
+                    changes.last().entries()[billboard]?.value(),
+                )
+                val rotation = net.minestom.server.entity.MetadataDef.Display.ROTATION_LEFT.index()
+                val local = changes.first().entries()[rotation]?.value() as FloatArray
+                assertEquals(kotlin.math.sin(Math.toRadians(15.0)), local[1].toDouble(), 1e-6)
+                val idle = changes.last().entries()[rotation]?.value() as FloatArray
+                assertArrayEquals(floatArrayOf(0f, 0f, 0f, 1f), idle)
+
+                assertFalse(
+                    other.connection.packets
+                        .filterIsInstance<
+                            net.minestom.server.network.packet.server.play.EntityMetaDataPacket
+                        >()
+                        .any { it.entityId() == display.entityId }
+                )
+            } finally {
+                await(owner.closeAsync(), fixture.instance)
+                lifetime.invalidate()
+                await(checkNotNull(lifetime.cleanup), fixture.instance)
+            }
+        }
+    }
+
+    @Test
+    fun `viewer tracking opt in changes only the speaking player's nameplate orientation`() {
+        for (faceViewer in listOf(false, true)) {
+            dialogueFixture().use { fixture ->
+                val player = fixture.player(Pos(0.75, 0.0, 2.0))
+                val neighbor = fixture.player(Pos(1.0, 0.0, 2.0))
+                val station = LocalId("spawn-guide")
+                val label =
+                    StageDialogueLabel(
+                        station,
+                        Component.text("Guide"),
+                        Pos(0.0, 2.2, 0.0, 30f, 0f),
+                    )
+                val identity =
+                    SceneRuntimeIdentity(
+                        SceneId("test:face-viewer-$faceViewer"),
+                        "lobby/mainlobby",
+                        19,
+                    )
+                val assets = StageDialogueAssets.load()
+                val owner =
+                    LobbyDialogues(
+                        fixture.instance,
+                        identity,
+                        listOf(
+                            LobbyDialogueBinding(
+                                station,
+                                Pos.ZERO,
+                                LobbyGuideContent.DIALOGUE_ID,
+                                "guide",
+                                label,
+                            )
+                        ),
+                        assets = assets,
+                        proxyPackEnabled = true,
+                        presentation =
+                            gg.grounds.minestom.lobby.feature.dialogue
+                                .LobbyDialoguePresentationSettings(faceViewer = faceViewer),
+                    )
+                val lifetime = TestLabelLifetime()
+                try {
+                    for (viewer in listOf(player, neighbor)) {
+                        owner.confirmPack(viewer, DialoguePackReadiness.State(1, true, assets.pin))
+                    }
+                    val fallback =
+                        label.attach(
+                            fixture.instance,
+                            lifetime,
+                            ::emptySet,
+                            checkNotNull(owner.customNameplate(label.text)),
+                            owner::nameplatePackViewers,
+                        )
+                    val display =
+                        fixture.instance.entities
+                            .filterIsInstance<gg.grounds.npc.minestom.nameplate.NpcNameplate>()
+                            .single { it !== fallback }
+                    tickUntil(fixture.instance) {
+                        player in display.viewers && neighbor in display.viewers
+                    }
+                    player.connection.packets.clear()
+                    neighbor.connection.packets.clear()
+                    assertEquals(
+                        SceneActionResult.Success,
+                        await(
+                            owner.start(
+                                SceneActionContext(
+                                    identity,
+                                    player,
+                                    station,
+                                    SceneTrigger.RIGHT_CLICK,
+                                    SceneHand.MAIN,
+                                    System.nanoTime(),
+                                    emptyMap(),
+                                    SceneViewerVisualState(),
+                                ),
+                                LobbyGuideContent.DIALOGUE_ID,
+                                "guide",
+                            ),
+                            fixture.instance,
+                        ),
+                    )
+                    val rotation =
+                        net.minestom.server.entity.MetadataDef.Display.ROTATION_LEFT.index()
+                    fun orientation(): FloatArray? =
+                        player.connection.packets
+                            .filterIsInstance<EntityMetaDataPacket>()
+                            .filter { it.entityId() == display.entityId }
+                            .mapNotNull { it.entries()[rotation]?.value() as? FloatArray }
+                            .lastOrNull()
+                    tickUntil(fixture.instance) { orientation() != null }
+                    val before = checkNotNull(orientation()).clone()
+                    await(player.teleport(Pos(2.0, 0.0, 0.75)), fixture.instance)
+                    if (faceViewer) {
+                        tickUntil(fixture.instance) {
+                            EventDispatcher.call(PlayerTickEvent(player))
+                            orientation()?.contentEquals(before) == false
+                        }
+                    } else {
+                        repeat(20) {
+                            EventDispatcher.call(PlayerTickEvent(player))
+                            fixture.instance.tick(0)
+                        }
+                        assertArrayEquals(before, checkNotNull(orientation()))
+                    }
+                    assertFalse(
+                        neighbor.connection.packets.filterIsInstance<EntityMetaDataPacket>().any {
+                            it.entityId() == display.entityId
+                        }
+                    )
+                } finally {
+                    await(owner.closeAsync(), fixture.instance)
+                    lifetime.invalidate()
+                    await(checkNotNull(lifetime.cleanup), fixture.instance)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `pack audience revokes stale readiness and releases disconnected and replaced connections`() {
+        dialogueFixture().use { fixture ->
+            val player = fixture.player(Pos(0.0, 0.0, 2.0))
+            val assets = StageDialogueAssets.load()
+            val station = LocalId("spawn-guide")
+            val owner =
+                LobbyDialogues(
+                    fixture.instance,
+                    SceneRuntimeIdentity(
+                        SceneId("test:nameplate-readiness"),
+                        "lobby/mainlobby",
+                        19,
+                    ),
+                    listOf(
+                        LobbyDialogueBinding(
+                            station,
+                            Pos.ZERO,
+                            LobbyGuideContent.DIALOGUE_ID,
+                            "guide",
+                        )
+                    ),
+                    assets = assets,
+                    proxyPackEnabled = true,
+                )
+            try {
+                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
+                assertEquals(setOf(player), owner.nameplatePackViewers())
+                owner.confirmPack(player, DialoguePackReadiness.State(2, false, assets.pin))
+                assertTrue(owner.nameplatePackViewers().isEmpty())
+                owner.confirmPack(player, DialoguePackReadiness.State(1, true, assets.pin))
+                assertTrue(
+                    owner.nameplatePackViewers().isEmpty(),
+                    "Stale readiness cannot restore packed labels",
+                )
+                owner.confirmPack(player, DialoguePackReadiness.State(3, true, assets.pin))
+                assertEquals(setOf(player), owner.nameplatePackViewers())
+                val replacement = fixture.player(Pos(0.0, 0.0, 2.0), player.uuid)
+                owner.confirmPack(replacement, DialoguePackReadiness.State(1, true, assets.pin))
+                assertEquals(setOf(replacement), owner.nameplatePackViewers())
+                EventDispatcher.call(net.minestom.server.event.player.PlayerDisconnectEvent(player))
+                assertEquals(setOf(replacement), owner.nameplatePackViewers())
+                EventDispatcher.call(
+                    net.minestom.server.event.player.PlayerDisconnectEvent(replacement)
+                )
+                assertTrue(owner.nameplatePackViewers().isEmpty())
+                owner.confirmPack(player, DialoguePackReadiness.State(4, true, assets.pin))
+                await(owner.closeAsync(), fixture.instance)
+                assertTrue(owner.nameplatePackViewers().isEmpty())
+            } finally {
+                await(owner.closeAsync(), fixture.instance)
+            }
+        }
+    }
+
+    @Test
+    fun `idle station label stays upright for viewers on both sides`() {
+        dialogueFixture().use { fixture ->
+            val viewer = fixture.player(Pos(0.0, 0.0, 2.0))
+            val neighbor = fixture.player(Pos(1.0, 0.0, 2.0))
+            val lifetime = TestLabelLifetime()
+            val label =
+                StageDialogueLabel(LocalId("spawn-guide"), Component.text("Guide"), Pos.ZERO)
+                    .attach(fixture.instance, lifetime, ::emptySet)
+            try {
+                tickUntil(fixture.instance) { viewer in label.viewers && neighbor in label.viewers }
+                assertEquals(
+                    net.minestom.server.entity.metadata.display.AbstractDisplayMeta
+                        .BillboardConstraints
+                        .VERTICAL,
+                    (label.entityMeta as TextDisplayMeta).billboardRenderConstraints,
+                )
+            } finally {
+                lifetime.invalidate()
+                await(checkNotNull(lifetime.cleanup), fixture.instance)
+            }
         }
     }
 
@@ -1494,7 +1958,7 @@ class StageLobbyDialogueTest {
             val starter =
                 stageFixture(fixture.instance, identity, station, Pos.ZERO, assets, true) { "en" }
             val player = fixture.player(Pos(0.0, 0.0, 2.0))
-            val ready = DialoguePackReadiness.State(1, true, assets.pin())
+            val ready = DialoguePackReadiness.State(1, true, assets.pin)
             val context =
                 SceneActionContext(
                     identity,
@@ -1647,13 +2111,13 @@ class StageLobbyDialogueTest {
                     ),
                     ValidationLimits.defaults(),
                 )
-        return requireNotNull(result.validated()) { result.problems().toString() }
+        return requireNotNull(result.validated) { result.problems.toString() }
     }
 
     private fun guideText(locale: String, key: String): String {
         val content = LobbyGuideContent.validated("test-expected-text")
-        val defaultTag = content.definition().locales().defaultTag()
-        return TextResolver.catalogue(content.texts(), defaultTag)
+        val defaultTag = content.definition.locales.defaultTag
+        return TextResolver.catalogue(content.texts, defaultTag)
             .resolve(
                 TextResolver.TextRequest(key, emptyMap(), LocaleContext(locale, 0, defaultTag))
             )

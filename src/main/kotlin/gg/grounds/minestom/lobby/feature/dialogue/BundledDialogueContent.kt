@@ -17,15 +17,15 @@ import java.util.zip.ZipInputStream
 /** One immutable packaged project, validated against host-owned authority before admission. */
 internal class BundledDialogueContent
 private constructor(private val project: String, private val snapshot: ValidatedDialogue) {
-    val texts = snapshot.texts()
+    val texts = snapshot.texts
 
     fun validated(generation: String): ValidatedDialogue =
-        validated(snapshot.catalog().withGeneration(generation))
+        validated(snapshot.catalog.withGeneration(generation))
 
     fun validated(host: HostCatalog): ValidatedDialogue {
-        val result = DialogueValidator().validate(snapshot.definition(), texts, host, limits)
-        return requireNotNull(result.validated()) {
-            "$project: runtime validation failed: ${result.problems()}"
+        val result = DialogueValidator().validate(snapshot.definition, texts, host, limits)
+        return requireNotNull(result.validated) {
+            "$project: runtime validation failed: ${result.problems}"
         }
     }
 
@@ -135,23 +135,22 @@ private constructor(private val project: String, private val snapshot: Validated
                     requireNotNull(contextBytes) { "$project: missing context/host-catalog.json" }
                 val prepared = DialogueJsonCodec().prepareContext(texts, context)
                 val authorContext =
-                    requireNotNull(prepared.context()) { "$project: ${prepared.problems()}" }
-                require(authorContext.catalog().withGeneration(host.generation()) == host) {
+                    requireNotNull(prepared.context) { "$project: ${prepared.problems}" }
+                require(authorContext.catalog.withGeneration(host.generation) == host) {
                     "$project: HOST_CONTRACT_MISMATCH at context/host-catalog.json (generation excluded)"
                 }
                 val result =
                     DialogueCatalogLoader()
                         .reload(DialogueCatalogLoader.ContentSources(definitions, texts, context))
-                val candidate =
-                    requireNotNull(result.candidate()) { "$project: ${result.problems()}" }
-                require(candidate.entries().keys == setOf(dialogueId)) {
-                    "$project: PROJECT_MEMBERSHIP at dialogues (expected=$dialogueId, actual=${candidate.entries().keys})"
+                val candidate = requireNotNull(result.candidate) { "$project: ${result.problems}" }
+                require(candidate.entries.keys == setOf(dialogueId)) {
+                    "$project: PROJECT_MEMBERSHIP at dialogues (expected=$dialogueId, actual=${candidate.entries.keys})"
                 }
-                val parsed = candidate.entries().getValue(dialogueId)
+                val parsed = candidate.entries.getValue(dialogueId)
                 val trusted =
-                    DialogueValidator().validate(parsed.definition(), parsed.texts(), host, limits)
+                    DialogueValidator().validate(parsed.definition, parsed.texts, host, limits)
                 val validated =
-                    requireNotNull(trusted.validated()) { "$project: ${trusted.problems()}" }
+                    requireNotNull(trusted.validated) { "$project: ${trusted.problems}" }
                 preflight(project, validated)
                 return BundledDialogueContent(project, validated)
             } catch (failure: IOException) {
@@ -163,20 +162,20 @@ private constructor(private val project: String, private val snapshot: Validated
         }
 
         private fun preflight(project: String, validated: ValidatedDialogue) {
-            val definition = validated.definition()
-            val texts = validated.texts()
-            val defaultTag = definition.locales().defaultTag()
+            val definition = validated.definition
+            val texts = validated.texts
+            val defaultTag = definition.locales.defaultTag
             val resolver = TextResolver.catalogue(texts, defaultTag)
-            for (tag in definition.locales().supported()) {
+            for (tag in definition.locales.supported) {
                 val locale = LocaleContext(tag, 0, defaultTag)
                 val keys = linkedSetOf<String>()
-                for (message in definition.nodes().values.filterIsInstance<Message>()) {
-                    keys.add(message.text())
-                    message.choices().forEach { keys.add(it.text) }
-                    val speaker = "speaker.${message.speaker()}"
+                for (message in definition.nodes.values.filterIsInstance<Message>()) {
+                    keys.add(message.text)
+                    message.choices.forEach { keys.add(it.text) }
+                    val speaker = "speaker.${message.speaker}"
                     if (
                         linkedSetOf(tag, Locale.forLanguageTag(tag).language, defaultTag).any {
-                            texts.locales()[it]?.containsKey(speaker) == true
+                            texts.locales[it]?.containsKey(speaker) == true
                         }
                     )
                         keys.add(speaker)
@@ -201,12 +200,12 @@ private constructor(private val project: String, private val snapshot: Validated
         private fun HostCatalog.withGeneration(generation: String) =
             HostCatalog(
                 generation,
-                speakers(),
-                conditions(),
-                actions(),
-                gestures(),
-                capabilities(),
-                durableOutcomes(),
+                speakers,
+                conditions,
+                actions,
+                gestures,
+                capabilities,
+                durableOutcomes,
             )
     }
 }

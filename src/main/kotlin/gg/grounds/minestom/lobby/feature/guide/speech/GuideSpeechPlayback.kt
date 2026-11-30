@@ -46,18 +46,18 @@ internal class GuideSpeechPlayback(
             if (
                 count == value.total &&
                     value.revealed in 1 until count &&
-                    value.timing.graphemeDelayNanos() > 0
+                    value.timing.graphemeDelayNanos > 0
             ) {
                 GuideSpeechProsody.windows(
                     value.text,
                     value.locale,
-                    value.timing.graphemeDelayNanos(),
+                    value.timing.graphemeDelayNanos,
                     bank.clips.filter { it.kind == "speech" }.minOf { it.playbackNanos(1.035f) },
                     mood == GuideSpeechMood.GREETING,
                     if (mood == GuideSpeechMood.GREETING)
                         bank.clips
                             .filter { it.kind == "greeting" }
-                            .minOf { it.playbackNanos(1.035f) } + value.timing.graphemeDelayNanos()
+                            .minOf { it.playbackNanos(1.035f) } + value.timing.graphemeDelayNanos
                     else 0L,
                 )
             } else emptyList()
@@ -77,17 +77,17 @@ internal class GuideSpeechPlayback(
         }
         lastCallback = now
         lastRevealed = revealed
-        val delay = value.timing.graphemeDelayNanos()
+        val delay = value.timing.graphemeDelayNanos
         val selected =
             windows.indexOfFirst { window ->
                 revealed > window.startCount &&
                     revealed <= window.endCount &&
-                    value.timing.enteredNanos() + window.endCount * delay - now > 0
+                    value.timing.enteredNanos + window.endCount * delay - now > 0
             }
         if (selected >= 0 && selected >= windowIndex) {
             val window = windows[selected]
-            val nominalStart = value.timing.enteredNanos() + window.startCount * delay
-            val windowEnd = value.timing.enteredNanos() + window.endCount * delay
+            val nominalStart = value.timing.enteredNanos + window.startCount * delay
+            val windowEnd = value.timing.enteredNanos + window.endCount * delay
             val availableEnd = if (end - now < windowEnd - now) end else windowEnd
             if (windowIndex != selected) {
                 observedHesitation = windowIndex >= 0 && selected == windowIndex + 1
@@ -117,7 +117,7 @@ internal class GuideSpeechPlayback(
                 val initial =
                     selected == 0 &&
                         activeEnd == null &&
-                        now - value.timing.enteredNanos() - delay in 0..200_000_000L
+                        now - value.timing.enteredNanos - delay in 0..200_000_000L
                 val cue =
                     when {
                         initial && phaseMood == GuideSpeechMood.GREETING && !greeted -> phaseMood
