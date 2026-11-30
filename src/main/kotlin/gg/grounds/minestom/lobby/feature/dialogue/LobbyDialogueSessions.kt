@@ -3,7 +3,7 @@ package gg.grounds.minestom.lobby.feature.dialogue
 import gg.grounds.dialogue.core.port.ActionHandler
 import gg.grounds.dialogue.core.runtime.DialogueStartResult
 import gg.grounds.dialogue.minestom.MinestomDialogueStart
-import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechListener
+import gg.grounds.minestom.lobby.feature.guide.speech.GuideRecordedSpeechListener
 import gg.grounds.scene.format.LocalId
 import gg.grounds.scene.minestom.SceneActionResult
 import java.util.IdentityHashMap
@@ -31,7 +31,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
         var subscription: AutoCloseable? = null
         val active = java.util.concurrent.atomic.AtomicBoolean(true)
         val connection = player.playerConnection
-        var speech: GuideSpeechListener? = null
+        var speech: GuideRecordedSpeechListener? = null
         var language = defaultLocale
         var revision = 0L
         val pendingMenus =

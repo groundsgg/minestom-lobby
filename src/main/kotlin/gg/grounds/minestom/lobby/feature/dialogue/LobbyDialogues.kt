@@ -14,8 +14,8 @@ import gg.grounds.dialogue.presentation.DialogueTheme
 import gg.grounds.dialogue.presentation.UiLabelSource
 import gg.grounds.minestom.lobby.feature.guide.GuideNpcPresentations
 import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
-import gg.grounds.minestom.lobby.feature.guide.speech.GuideSpeechListener
-import gg.grounds.minestom.lobby.feature.guide.speech.GuideVoiceBank
+import gg.grounds.minestom.lobby.feature.guide.speech.GuideRecordedSpeechListener
+import gg.grounds.minestom.lobby.feature.guide.speech.GuideUtteranceCatalogue
 import gg.grounds.minestom.lobby.scene.LobbySceneDialogueStarter
 import gg.grounds.minestom.lobby.scene.StageDialogueLabel
 import gg.grounds.scene.format.LocalId
@@ -60,7 +60,7 @@ internal class LobbyDialogues(
         LobbyDialoguePresentationSettings(),
 ) : LobbySceneDialogueStarter {
     private val sessions = LobbyDialogueSessions(instance)
-    private val voiceBank = GuideVoiceBank.load(assets.entries()[GuideVoiceBank.PATH])
+    private val utterances = GuideUtteranceCatalogue.load(assets.entries())
     private val guideNpcs =
         GuideNpcPresentations(bindings.filter { isGuide(it) }.map { it.elementId }.toSet())
 
@@ -224,7 +224,12 @@ internal class LobbyDialogues(
                         registrations.getValue(dialogue).capabilities,
                     )
                 val speechListener =
-                    if (isGuide(binding) && voiceBank != null) speechListener(session)
+                    if (
+                        binding.dialogue == LobbyGuideContent.DIALOGUE_ID &&
+                            authoredContract == null &&
+                            utterances != null
+                    )
+                        speechListener(session, validated.contentPin)
                     else MinestomDialogueSpeechListener.NO_OP
                 val ticket =
                     try {
@@ -303,19 +308,18 @@ internal class LobbyDialogues(
     }
 
     private fun speechListener(
-        session: LobbyDialogueSessions.Session
+        session: LobbyDialogueSessions.Session,
+        contentPin: gg.grounds.dialogue.core.validation.ContentPin,
     ): MinestomDialogueSpeechListener =
-        GuideSpeechListener(
+        GuideRecordedSpeechListener(
                 session.player,
                 instance,
-                session.binding.speaker,
                 session.binding.position,
+                session.binding.dialogue,
+                session.binding.speaker,
+                contentPin,
                 { sessions.speechCurrent(session) },
-                { reducedMotion(session.player) },
-                // Keep the Scene model and its client entity IDs during speech.
-                null,
-                checkNotNull(voiceBank),
-                NPC_PREFERENCES.graphemeDelay,
+                checkNotNull(utterances),
             )
             .also { session.speech = it }
 

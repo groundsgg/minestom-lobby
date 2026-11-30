@@ -780,7 +780,7 @@ class LobbyAuthoredDialogueCatalogueTest {
     }
 
     @Test
-    fun `authored Guide refresh uses effective native speech locale without repeating root action`() {
+    fun `untranslated authored Guide refresh preserves graph locale and root action without unrelated audio`() {
         net.minestom.server.MinecraftServer.init()
         val prepared = prepare()
         story(prepared)
@@ -941,7 +941,12 @@ class LobbyAuthoredDialogueCatalogueTest {
                         ),
                     )
                 )
-                until { voices() > before }
+                until { visible().any { it.contains(prefix) } }
+                assertEquals(
+                    before,
+                    voices(),
+                    "An untranslated authored visit must remain unvoiced",
+                )
                 assertEquals(1, opened, "A fresh message visit must not return to the root action")
             }
             try {
@@ -963,7 +968,12 @@ class LobbyAuthoredDialogueCatalogueTest {
                             "guide",
                         )
                         .toCompletableFuture()
-                until { start.isDone && voices() > 0 }
+                until { start.isDone && visible().any { it.contains("Esta frase") } }
+                assertEquals(
+                    0,
+                    voices(),
+                    "Another authored graph must not reuse the fixed Guide recordings",
+                )
                 assertEquals(gg.grounds.scene.minestom.SceneActionResult.Success, start.join())
                 assertEquals("npc", owner.presentation(player)?.effectiveSurface)
                 assertEquals(1, opened)
