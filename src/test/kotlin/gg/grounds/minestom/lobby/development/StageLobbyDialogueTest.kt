@@ -252,7 +252,7 @@ class StageLobbyDialogueTest {
             .let { requireNotNull(it.validated) { it.problems.toString() } }
 
     @Test
-    fun `regional and unsupported Guide refresh preserve native speech`() {
+    fun `unapproved Guide content preserves regional text without unrelated speech`() {
         dialogueFixture().use { fixture ->
             val player = fixture.player(Pos(0.0, 0.0, 2.0))
             SidebarLocale.set(player, "en")
@@ -295,7 +295,7 @@ class StageLobbyDialogueTest {
                     >()
                     .count { it.soundEvent().key().asString().startsWith("dialogue:guide/") }
             var sequence = 0
-            fun expectFreshVoice(requested: String) {
+            fun expectRefreshedTextWithoutVoice(requested: String) {
                 val before = voices()
                 SidebarLocale.set(player, requested)
                 val prefix =
@@ -338,10 +338,11 @@ class StageLobbyDialogueTest {
                         ),
                     )
                 )
-                tickUntil(fixture.instance) { voices() > before }
-                assertTrue(
-                    voices() > before,
-                    "Next Guide visit speaks for requested locale $requested",
+                tickUntil(fixture.instance) { refreshed() }
+                assertEquals(
+                    before,
+                    voices(),
+                    "Untranslated message reentry must not borrow a recording",
                 )
             }
             try {
@@ -366,11 +367,17 @@ class StageLobbyDialogueTest {
                         fixture.instance,
                     ),
                 )
-                tickUntil(fixture.instance) { voices() > 0 }
-                assertTrue(voices() > 0, "Initial native Guide speech starts")
-                expectFreshVoice("fr-CA")
-                expectFreshVoice("en-US")
-                expectFreshVoice("it-IT")
+                tickUntil(fixture.instance) {
+                    owner.presentation(player)?.effectiveSurface == "npc"
+                }
+                assertEquals(
+                    0,
+                    voices(),
+                    "Unapproved fixture text must not borrow a Guide recording",
+                )
+                expectRefreshedTextWithoutVoice("fr-CA")
+                expectRefreshedTextWithoutVoice("en-US")
+                expectRefreshedTextWithoutVoice("it-IT")
             } finally {
                 await(owner.closeAsync(), fixture.instance)
             }

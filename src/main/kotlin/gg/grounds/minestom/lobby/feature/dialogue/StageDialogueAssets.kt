@@ -9,10 +9,27 @@ internal object StageDialogueAssets {
 
     fun isPackaged() = StageDialogueAssets::class.java.getResource(BASE + "manifest.json") != null
 
-    fun load(): AssetBundle {
+    fun load(): AssetBundle = load { StageDialogueAssets::class.java.getResourceAsStream(it) }
+
+    internal fun load(resource: (String) -> java.io.InputStream?): AssetBundle {
+        val profile = MinecraftPackProfile.grounds263()
+        return try {
+            loadPackaged(resource)
+        } catch (_: RuntimeException) {
+            org.slf4j.LoggerFactory.getLogger(StageDialogueAssets::class.java)
+                .warn(
+                    "Disabled packaged NPC dialogue assets (reason=asset_generation_invalid, profile={})",
+                    profile.id,
+                )
+            // Discard the complete invalid generation; never amend a manifest or bypass its hashes.
+            AssetBundle.loadDefault(profile)
+        }
+    }
+
+    private fun loadPackaged(resource: (String) -> java.io.InputStream?): AssetBundle {
         val profile = MinecraftPackProfile.grounds263()
         val manifest =
-            StageDialogueAssets::class.java.getResourceAsStream(BASE + "manifest.json")
+            resource(BASE + "manifest.json")
                 ?: run {
                     org.slf4j.LoggerFactory.getLogger(StageDialogueAssets::class.java)
                         .warn(
@@ -29,9 +46,7 @@ internal object StageDialogueAssets {
                 .keySet()
                 .associateWith { path ->
                     require(path.startsWith("assets/dialogue/") && !path.contains(".."))
-                    requireNotNull(
-                            StageDialogueAssets::class.java.getResourceAsStream(BASE + path)
-                        ) {
+                    requireNotNull(resource(BASE + path)) {
                             "Missing packaged dialogue asset: $path"
                         }
                         .use { it.readNBytes(32 * 1024 * 1024 + 1) }
