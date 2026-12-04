@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.0](https://github.com/groundsgg/minestom-lobby/compare/v2.29.0...v2.30.0) (2026-12-04)
+
+
+### Features
+
+* **lobby:** bind fixed Guide recordings to Dialogue SDK playback ([#331](https://github.com/groundsgg/minestom-lobby/issues/331)) ([315dd87](https://github.com/groundsgg/minestom-lobby/commit/315dd87e6be6d64c7a17d71a9950b612cafc42a9))
+
 ## [2.29.0](https://github.com/groundsgg/minestom-lobby/compare/v2.28.2...v2.29.0) (2026-11-30)
 
 ### Features
