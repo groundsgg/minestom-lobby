@@ -336,7 +336,7 @@ dependencies {
     // 0.2.0 is also the first version with the shared chat line, so a message looks the same
     // whether it crossed the proxy or was broadcast inside this lobby.
     // 2.6.0 applies sender permissions to chat formatting and emoji aliases.
-    implementation("gg.grounds:plugin-chat-minestom:2.23.1")
+    implementation("gg.grounds:plugin-chat-minestom:2.24.0-stage.20261206.1")
     // Shared Mini-CD context and message-level colours for every loaded module.
     implementation("gg.grounds:library-i18n:0.6.0")
     implementation("gg.grounds:plugin-notifications-minestom:0.6.1")
