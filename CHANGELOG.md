@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.30.0](https://github.com/groundsgg/minestom-lobby/compare/v2.29.0...v2.30.0) (2026-12-08)
+
+
+### Features
+
+* **lobby:** bind fixed Guide recordings to Dialogue SDK playback ([#331](https://github.com/groundsgg/minestom-lobby/issues/331)) ([315dd87](https://github.com/groundsgg/minestom-lobby/commit/315dd87e6be6d64c7a17d71a9950b612cafc42a9))
+* open settings with the advancements key ([#334](https://github.com/groundsgg/minestom-lobby/issues/334)) ([f2d1654](https://github.com/groundsgg/minestom-lobby/commit/f2d1654d4b9749125aa927a068bff8c44b8da1ed))
+
+
+### Bug Fixes
+
+* avoid settings shortcut advancement flicker ([#335](https://github.com/groundsgg/minestom-lobby/issues/335)) ([e13e295](https://github.com/groundsgg/minestom-lobby/commit/e13e2958abe42664e1d8754474b4046e10582787))
+* update player settings initial text ([#338](https://github.com/groundsgg/minestom-lobby/issues/338)) ([b51d885](https://github.com/groundsgg/minestom-lobby/commit/b51d8853ef5ffd262067e07fede7d8effa9f2607))
+* use immediate settings dialog opening ([#337](https://github.com/groundsgg/minestom-lobby/issues/337)) ([2cad438](https://github.com/groundsgg/minestom-lobby/commit/2cad4386bae2a9e25b82cc07fcbe676d94212144))
+
+
+### Performance Improvements
+
+* load settings from service snapshots ([#336](https://github.com/groundsgg/minestom-lobby/issues/336)) ([f81c81f](https://github.com/groundsgg/minestom-lobby/commit/f81c81fe4704ed9ebf5adb1b2f2a5c7113c3c891))
+
 ## [2.29.0](https://github.com/groundsgg/minestom-lobby/compare/v2.28.2...v2.29.0) (2026-11-30)
 
 ### Features
