@@ -55,22 +55,3 @@ providers.gradleProperty("lodSourceDirectory").orNull?.let { directory ->
         }
     }
 }
-
-// Qualify the selector and its dialog renderer together before either artifact is released.
-providers.gradleProperty("lobbySelectorSourceDirectory").orNull?.let { directory ->
-    require(!providers.gradleProperty("npcLobbySourceDirectory").isPresent) {
-        "Only one Lobby source checkout may provide the runtime"
-    }
-    val gui =
-        requireNotNull(providers.gradleProperty("lobbyGuiSourceDirectory").orNull) {
-            "Local selector builds require -PlobbyGuiSourceDirectory"
-        }
-    includeBuild(file(gui))
-    includeBuild(file(directory)) {
-        dependencySubstitution {
-            substitute(module("gg.grounds:plugin-lobby-minestom")).using(project(":minestom"))
-            substitute(module("gg.grounds:plugin-lobby-scene-catalog"))
-                .using(project(":scene-catalog"))
-        }
-    }
-}
