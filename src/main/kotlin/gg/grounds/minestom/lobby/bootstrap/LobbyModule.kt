@@ -23,6 +23,7 @@ import gg.grounds.minestom.lobby.world.LobbyPinWatcherSetup
 import gg.grounds.minestom.lobby.world.LobbyTerrain
 import gg.grounds.minestom.lobby.world.LobbyWorld
 import gg.grounds.modules.get
+import gg.grounds.modules.register
 import gg.grounds.permissions.Permissions
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.runtime.GroundsModule
@@ -150,6 +151,11 @@ internal class LobbyModule(
                 MinecraftServer.getInstanceManager().unregisterInstance(instanceContainer)
                 throw failure
             }
+        prepared?.scene?.elements?.filterIsInstance<gg.grounds.scene.format.Npc>()?.let { npcs ->
+            ctx.services.register<gg.grounds.lobby.CompassNpc>(
+                CompassDestinations(instanceContainer, npcs)
+            )
+        }
         val preparedDialogue = stageDialogue
         val host =
             prepared?.let { request ->

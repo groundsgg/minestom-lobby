@@ -55,3 +55,15 @@ providers.gradleProperty("lodSourceDirectory").orNull?.let { directory ->
         }
     }
 }
+
+// Qualify the menu and the host together before the next published lobby runtime.
+providers.gradleProperty("compassSources").orNull?.let { root ->
+    includeBuild(file("$root/library-gui"))
+    includeBuild(file("$root/plugin-lobby")) {
+        dependencySubstitution {
+            substitute(module("gg.grounds:plugin-lobby-minestom")).using(project(":minestom"))
+            substitute(module("gg.grounds:plugin-lobby-scene-catalog"))
+                .using(project(":scene-catalog"))
+        }
+    }
+}
