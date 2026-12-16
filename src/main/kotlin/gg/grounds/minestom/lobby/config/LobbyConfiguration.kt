@@ -58,7 +58,12 @@ private constructor(private val environment: Map<String, String>, npcContentProp
         require(!preview || demo) { "Stage dialogue preview requires the NPC demo" }
         val native = environment["GROUNDS_NPC_NATIVE_SOLID_POC"] == "true"
         require(!native || demo) { "Native SOLID probe requires the Stage demo" }
-        return LobbyDevelopmentSettings(demo, preview, native)
+        return LobbyDevelopmentSettings(
+            demo,
+            preview,
+            native,
+            environment["GROUNDS_NPC_IN_CONTENT_PACK"] == "true",
+        )
     }
 
     fun npcAddonSelection(): LobbyNpcAddonSelection =
