@@ -31,12 +31,8 @@ import org.junit.jupiter.params.provider.EnumSource
 @org.junit.jupiter.api.Timeout(20)
 class PlaceholderDisplayHandleTest {
     @Test
-    fun `closing nested fixture releases packet storage without ticking or writing active fixture`() {
+    fun `closing nested fixture drains queued packets without ticking or writing active fixture`() {
         net.minestom.server.utils.PacketViewableUtils.flush()
-        val field =
-            net.minestom.server.utils.PacketViewableUtils::class.java.getDeclaredField("PENDING")
-        field.isAccessible = true
-        val pending = field.get(null) as java.util.Queue<*>
         RendererFixture().use { active ->
             val player = active.player()
             val nested = RendererFixture()
@@ -49,14 +45,19 @@ class PlaceholderDisplayHandleTest {
                     nestedChunk,
                     EntityMetaDataPacket(nestedPlayer.entityId, emptyMap()),
                 )
-                val storage = requireNotNull(pending.peek())
-                val viewable = storage.javaClass.getDeclaredField("viewable")
-                viewable.isAccessible = true
-                assertSame(
-                    nestedChunk,
-                    viewable.get(storage),
-                    "Pending packet storage retains the nested world",
-                )
+                val storageMap =
+                    net.minestom.server.utils.PacketViewableUtils::class
+                        .java
+                        .getDeclaredField("storageMap")
+                        .apply { isAccessible = true }
+                        .get(null) as Map<*, *>
+                val storage = requireNotNull(storageMap[nestedChunk])
+                val buffer =
+                    storage.javaClass
+                        .getDeclaredField("buffer")
+                        .apply { isAccessible = true }
+                        .get(storage) as net.minestom.server.network.NetworkBuffer
+                assertTrue(buffer.writeIndex() > 0, "The nested fixture must have queued bytes")
                 net.minestom.server.utils.PacketViewableUtils.prepareViewablePacket(
                     activeChunk,
                     EntityMetaDataPacket(player.entityId, emptyMap()),
@@ -67,10 +68,7 @@ class PlaceholderDisplayHandleTest {
 
                 nested.close()
 
-                assertTrue(
-                    pending.isEmpty(),
-                    "Closed fixture must not remain rooted by packet storage",
-                )
+                assertEquals(0L, buffer.writeIndex(), "Cleanup must drain the nested fixture")
                 assertEquals(0, ticks, "Cleanup must not run another fixture's scheduled work")
                 assertEquals(
                     packets,
