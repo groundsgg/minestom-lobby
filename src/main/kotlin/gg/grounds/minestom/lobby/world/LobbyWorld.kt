@@ -111,7 +111,7 @@ internal object LobbyWorld {
         // light data we can trust after Minestom rewrites blocks.
         // The vanilla clock model selects its daytime animation by dimension name, not type.
         // Custom names use the random Nether animation even with a frozen Overworld clock.
-        // Keep the map-specific seed so LOD caches still distinguish maps and their versions.
+        // 26.4 no longer sends a seed, so the clock requires sharing the Overworld identity.
         val identity = worldIdentity(loaded.source).copy(key = DimensionType.OVERWORLD.key())
         val instanceContainer = GroundsWorld.open(regionRoot(mapPath), identity)
 

@@ -57,9 +57,9 @@ internal class CompassDestinations(private val instance: Instance, npcs: List<Np
                     Pos(front.blockX() + 0.5, front.blockY().toDouble(), front.blockZ() + 0.5)
                 if (instance.getChunkAt(feet)?.isLoaded != true) continue
                 if (
-                    instance.getBlock(feet.sub(0.0, 1.0, 0.0)).isSolid &&
-                        instance.getBlock(feet).isAir &&
-                        instance.getBlock(feet.add(0.0, 1.0, 0.0)).isAir
+                    instance.getBlock(feet.sub(0.0, 1.0, 0.0)).solid() &&
+                        instance.getBlock(feet).air() &&
+                        instance.getBlock(feet.add(0.0, 1.0, 0.0)).air()
                 )
                     return feet.withLookAt(origin)
             }

@@ -46,7 +46,7 @@ class LobbyWorldIdentityTest {
     }
 
     @Test
-    fun `the opened instance supports the clock while retaining the map seed`(@TempDir tmp: Path) {
+    fun `the opened instance uses the overworld clock`(@TempDir tmp: Path) {
         val root = tmp.resolve("bundle")
         root.resolve("region").createDirectories()
         root.resolve("map.json").writeText("""{"spawns":[{"x":1.5,"y":64,"z":-2.5}]}""")
@@ -54,9 +54,7 @@ class LobbyWorldIdentityTest {
 
         val map = LobbyWorld.open(LoadedLobbyMap(root, source))
 
-        val identity = worldIdentity(source)
         assertEquals("minecraft:overworld", map.instance.dimensionName)
-        assertEquals(identity.hashedSeed, map.instance.hashedSeed)
         val clock = map.instance.createTimePacket().clocks()[WorldClock.OVERWORLD]!!
         assertEquals(6000L, clock.totalTicks())
         assertEquals(0f, clock.rate())

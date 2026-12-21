@@ -75,6 +75,7 @@ internal class NativeSolidPoc(private val instance: Instance, private val npc: N
                                                 PositionPath.Linear(position),
                                                 position.yaw(),
                                                 position.pitch(),
+                                                headRotation,
                                                 isOnGround,
                                             )
                                         )
