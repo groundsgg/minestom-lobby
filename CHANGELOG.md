@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.30.0](https://github.com/groundsgg/minestom-lobby/compare/v2.29.0...v2.30.0) (2026-12-22)
+
+
+### Features
+
+* **lobby:** accept Minecraft 26.4 alongside 26.4.1 ([#347](https://github.com/groundsgg/minestom-lobby/issues/347)) ([ea1309a](https://github.com/groundsgg/minestom-lobby/commit/ea1309ae021ef4849314e0848f8be959f68f27d7))
+* **lobby:** bind fixed Guide recordings to Dialogue SDK playback ([#331](https://github.com/groundsgg/minestom-lobby/issues/331)) ([315dd87](https://github.com/groundsgg/minestom-lobby/commit/315dd87e6be6d64c7a17d71a9950b612cafc42a9))
+* **lobby:** connect the compass to scene destinations and match services ([#344](https://github.com/groundsgg/minestom-lobby/issues/344)) ([f6d9318](https://github.com/groundsgg/minestom-lobby/commit/f6d93186b29939717a84bd6779e83a6f437c516b))
+* **lobby:** load dialog controls with vanilla hover feedback ([#349](https://github.com/groundsgg/minestom-lobby/issues/349)) ([bc4aabb](https://github.com/groundsgg/minestom-lobby/commit/bc4aabbb347ea9741be1f77715182fda65074dcd))
+* **lobby:** update the lobby runtime and block queries for Minecraft 26.4.1 ([#345](https://github.com/groundsgg/minestom-lobby/issues/345)) ([89f95a9](https://github.com/groundsgg/minestom-lobby/commit/89f95a9fd75b29ef669a4c6ed672ec8ffd264f4f))
+* **lobby:** use inline queue status in the game compass ([#350](https://github.com/groundsgg/minestom-lobby/issues/350)) ([89f1410](https://github.com/groundsgg/minestom-lobby/commit/89f1410677de78169dd25b57375948ecb143b110))
+* open settings with the advancements key ([#334](https://github.com/groundsgg/minestom-lobby/issues/334)) ([f2d1654](https://github.com/groundsgg/minestom-lobby/commit/f2d1654d4b9749125aa927a068bff8c44b8da1ed))
+* **settings:** enable redesigned settings menu ([406a6f8](https://github.com/groundsgg/minestom-lobby/commit/406a6f81d130e7264e11f67599c833820cc506b7))
+* **settings:** enable redesigned settings UI on Stage ([#340](https://github.com/groundsgg/minestom-lobby/issues/340)) ([ca9cfe8](https://github.com/groundsgg/minestom-lobby/commit/ca9cfe8d84e7e4195f3d42e80b41065b20591aed))
+
+
+### Bug Fixes
+
+* avoid settings shortcut advancement flicker ([#335](https://github.com/groundsgg/minestom-lobby/issues/335)) ([e13e295](https://github.com/groundsgg/minestom-lobby/commit/e13e2958abe42664e1d8754474b4046e10582787))
+* **lobby:** keep queue checks in the selected card ([#351](https://github.com/groundsgg/minestom-lobby/issues/351)) ([e82c625](https://github.com/groundsgg/minestom-lobby/commit/e82c625d8fd69e88e19db7b60ae75d211509dc97))
+* **lobby:** load the scroll-aware compass GUI on Stage ([#348](https://github.com/groundsgg/minestom-lobby/issues/348)) ([0945745](https://github.com/groundsgg/minestom-lobby/commit/09457458849fc7810f356b69e31bb085761e6758))
+* **lobby:** use centered queue controls ([#352](https://github.com/groundsgg/minestom-lobby/issues/352)) ([c2b41ea](https://github.com/groundsgg/minestom-lobby/commit/c2b41eac6f9e7545d4f293919b52834821e52cd8))
+* **settings:** update selected options on Stage ([#341](https://github.com/groundsgg/minestom-lobby/issues/341)) ([418ad15](https://github.com/groundsgg/minestom-lobby/commit/418ad159cdbedbd85bc11547957708f3f150b339))
+* **stage:** use the lobby runtime with untinted social artwork ([#343](https://github.com/groundsgg/minestom-lobby/issues/343)) ([1d2cd5d](https://github.com/groundsgg/minestom-lobby/commit/1d2cd5d72611f9eb0d6d9db34c4dd0b40c0314c5))
+* update player settings initial text ([#338](https://github.com/groundsgg/minestom-lobby/issues/338)) ([b51d885](https://github.com/groundsgg/minestom-lobby/commit/b51d8853ef5ffd262067e07fede7d8effa9f2607))
+* use immediate settings dialog opening ([#337](https://github.com/groundsgg/minestom-lobby/issues/337)) ([2cad438](https://github.com/groundsgg/minestom-lobby/commit/2cad4386bae2a9e25b82cc07fcbe676d94212144))
+
+
+### Performance Improvements
+
+* load settings from service snapshots ([#336](https://github.com/groundsgg/minestom-lobby/issues/336)) ([f81c81f](https://github.com/groundsgg/minestom-lobby/commit/f81c81fe4704ed9ebf5adb1b2f2a5c7113c3c891))
+
 ## [2.29.0](https://github.com/groundsgg/minestom-lobby/compare/v2.28.2...v2.29.0) (2026-11-30)
 
 ### Features
