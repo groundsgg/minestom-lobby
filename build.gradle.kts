@@ -337,8 +337,8 @@ dependencies {
     // so they render as a chest for a Java player and as a native form for a Bedrock one.
     // Before that a Bedrock player reached the lobby and found missing-glyph text where
     // the menu should be — which made this the one dependency a Bedrock rollout waits on.
-    implementation("gg.grounds:plugin-lobby-minestom:2.27.0-stage.20261216.1")
-    runtimeOnly("gg.grounds:library-gui:1.1.0-stage.20261222.4")
+    implementation("gg.grounds:plugin-lobby-minestom:2.27.0-stage.20261222.1")
+    runtimeOnly("gg.grounds:library-gui:1.1.0-stage.20261222.5")
     implementation("gg.grounds:plugin-coins-common:0.3.2")
     // `/settings` (and a bare `/region`) on this lobby, the same menu every server shows.
     // Selected unconditionally in LobbyServer; since plugin-lobby 2.20.0 the lobby has no menu
