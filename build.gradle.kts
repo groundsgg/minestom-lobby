@@ -294,8 +294,8 @@ dependencies {
     implementation("gg.grounds:service-maps-lod-runtime:1.16.0")
     implementation(platform("gg.grounds:grounds-dependencies:1.0.0"))
 
-    implementation("gg.grounds:grounds-minestom-runtime-runtime-core:0.16.0-stage.20261221.1")
-    implementation("gg.grounds:grounds-minestom-runtime-runtime-world:0.16.0-stage.20261221.1")
+    implementation("gg.grounds:grounds-minestom-runtime-runtime-core:0.16.0-stage.20261222.1")
+    implementation("gg.grounds:grounds-minestom-runtime-runtime-world:0.16.0-stage.20261222.1")
     implementation("gg.grounds:scene-npc-minestom:${sceneVersion.get()}")
     implementation("gg.grounds:scene-interaction:${sceneVersion.get()}")
     implementation("gg.grounds:dialogue-minestom:${dialogueVersion.get()}")
