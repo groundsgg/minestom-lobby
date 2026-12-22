@@ -17,9 +17,11 @@ permissions:
 jobs:
   reusable:
     uses: >-
-      groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@b839e771945a0d9fbd419d84e0c99900e4b47708
+      groundsgg/.github/.github/workflows/docker-gradle-build-push.yml@905d8a252bc09a38f31652115ad36dd07939e1e3
     with:
       packages-username: grounds-bot
+      # Unversioned builds use the base conventions default.
+      pr-local-snapshot: true
     secrets:
       # Read-only token for private Grounds Maven dependencies.
       # GITHUB_TOKEN is scoped to minestom-lobby; an unset token falls back to
