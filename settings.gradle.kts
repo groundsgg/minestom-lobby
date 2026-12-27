@@ -67,3 +67,12 @@ providers.gradleProperty("compassSources").orNull?.let { root ->
         }
     }
 }
+
+providers.gradleProperty("spielehubPlayerSources").orNull?.let { root ->
+    includeBuild(file(root)) {
+        dependencySubstitution {
+            substitute(module("gg.grounds:plugin-player-common")).using(project(":common"))
+            substitute(module("gg.grounds:plugin-player-minestom")).using(project(":minestom"))
+        }
+    }
+}
