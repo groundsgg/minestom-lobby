@@ -7,6 +7,12 @@ Current host operations. Start with the [README](../README.md) for local setup a
 
 Use `GROUNDS_BIND_HOST`, `GROUNDS_BIND_PORT`, and `GROUNDS_SERVER_BRAND` to configure the server.
 
+### Optional lobby intro test
+
+Set `GROUNDS_LOBBY_INTRO=true` before startup to play `cinematics/scenes/intro.json` from the selected map. The included route is authored for the bundled Lobby and ends at its spawn. Leave the flag unset for normal operation. Maps without a valid intro keep the usual spawn flow.
+
+The camera starts once per connection when the client reports that the first spawn has loaded. Press Shift to skip. Use `/intro` within six blocks of spawn to replay. Use `/spawn` to leave a running intro and return to spawn. This test supports one camera chapter up to 30 seconds with vanilla cues. It requires no resource pack.
+
 ### Behind Velocity
 
 1. In Velocity, go to the `velocity.toml` and change `player-info-forwarding-mode` to `modern`.

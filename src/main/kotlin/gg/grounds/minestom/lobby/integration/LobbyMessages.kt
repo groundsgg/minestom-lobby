@@ -11,6 +11,8 @@ internal enum class LobbyMessage(override val id: String) : MessageKey {
     NOT_READY("lobby.not-ready"),
     SHUTTING_DOWN("lobby.shutting-down"),
     PLAYERS_ONLY("command.players-only"),
+    INTRO_HINT("intro.hint"),
+    INTRO_RANGE("intro.range"),
     DEMO_ENTER("demo.enter"),
     DEMO_MODE("demo.mode"),
     DEMO_MODE_DENIED("demo.mode-denied"),
