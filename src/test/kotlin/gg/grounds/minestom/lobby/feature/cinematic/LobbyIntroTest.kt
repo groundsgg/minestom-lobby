@@ -1,6 +1,7 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneStore
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.minestom.lobby.world.LobbySpawn
 import java.net.SocketAddress
 import java.nio.file.Path
@@ -8,6 +9,7 @@ import java.util.UUID
 import kotlin.test.*
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.CommandManager
+import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
 import net.minestom.server.event.EventNode
@@ -19,10 +21,10 @@ import net.minestom.server.network.player.PlayerConnection
 import org.junit.jupiter.api.BeforeAll
 
 class LobbyIntroTest {
-    private val map = Path.of("lobby")
-    private val spawn = LobbySpawn.resolve(map)
+    private val map = Path.of("src/main/resources/gg/grounds/lobby")
+    private val spawn = Pos(-3.5, 142.0, 117.5, -179.85037f, -1.4999816f)
     private val plan =
-        checkNotNull(SceneStore(map.resolve("cinematics/scenes")).load("intro").document).plan
+        checkNotNull(SceneStore(map.resolve("cinematics")).load("intro").document).plan
     private val world = MinecraftServer.getInstanceManager().createInstanceContainer()
     private val commands = CommandManager()
     private val node = EventNode.all("intro-test")
@@ -54,7 +56,7 @@ class LobbyIntroTest {
 
     @BeforeTest
     fun prepare() {
-        for (x in -1..1) for (z in -1..1) world.loadChunk(x, z).join()
+        for (x in -2..0) for (z in 5..8) world.loadChunk(x, z).join()
         intro.register(node, commands)
     }
 
@@ -107,21 +109,39 @@ class LobbyIntroTest {
         val end = plan.sample(plan.duration)
         val eye = Vec(end.position.x, end.position.y, end.position.z)
         assertTrue(eye.distance(spawn.add(0.0, 1.62, 0.0)) < 1e-6)
-        assertEquals(end.position.x, end.lookAt.x, 1e-6)
+        assertTrue(
+            eye.add(spawn.direction().mul(18.0))
+                .distance(Vec(end.lookAt.x, end.lookAt.y, end.lookAt.z)) < 1e-5
+        )
         assertTrue(end.lookAt.z < end.position.z)
     }
 
     @Test
-    fun flightStaysClearOfTheBundledLobby() {
+    fun onlyExactRewiVersionUsesThePackagedFlight() {
+        val source =
+            LobbyMapSource.Published(
+                "lobby/mainlobby",
+                23,
+                "043246eacdf7b2c0f4cb1fae7429f6156e6107ed552c2330e4f14d257a1dfff7",
+            )
+        val missing = Path.of("fixtures/neutral-lobby")
+        assertNotNull(LobbyIntro.load(missing, world, spawn, source)).close()
+        assertFalse(LobbyIntro.rewiPreview(source.copy(version = 24)))
+        assertFalse(LobbyIntro.rewiPreview(source.copy(sha256 = "0".repeat(64))))
+        assertFalse(LobbyIntro.rewiPreview(source.copy(address = "lobby/other")))
+    }
+
+    @Test
+    fun flightStaysClearOfTheRewiLobby() {
+        val path = System.getenv("GROUNDS_REWI_TEST_MAP")
+        org.junit.jupiter.api.Assumptions.assumeTrue(path != null)
+        val root = Path.of(checkNotNull(path))
+        assertEquals(spawn, LobbySpawn.resolve(root))
         val manager = MinecraftServer.getInstanceManager()
         val terrain =
-            manager.createInstanceContainer(
-                net.minestom.server.instance.anvil.AnvilLoader(
-                    map.resolve("dimensions/minecraft/overworld")
-                )
-            )
+            manager.createInstanceContainer(net.minestom.server.instance.anvil.AnvilLoader(root))
         try {
-            for (x in -1..1) for (z in -1..1) terrain.loadChunk(x, z).join()
+            for (x in -2..0) for (z in 5..8) terrain.loadChunk(x, z).join()
             for (frame in 0..(plan.duration * 60).toInt()) {
                 val eye = plan.sample(frame / 60.0).position
                 val point = Vec(eye.x, eye.y, eye.z)

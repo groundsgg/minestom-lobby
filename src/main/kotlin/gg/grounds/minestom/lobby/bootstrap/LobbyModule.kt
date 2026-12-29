@@ -191,7 +191,8 @@ internal class LobbyModule(
                     true
             }
         val arrival =
-            if (configuration.introEnabled) LobbyIntro.load(loaded.root, instanceContainer, spawn)
+            if (configuration.introEnabled)
+                LobbyIntro.load(loaded.root, instanceContainer, spawn, loaded.source)
             else null
         intro = arrival
         val command =

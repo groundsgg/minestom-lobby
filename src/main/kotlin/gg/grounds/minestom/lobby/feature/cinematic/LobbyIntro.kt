@@ -1,11 +1,14 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneStore
+import gg.grounds.cinematic.asset.SceneValidator
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.cinematic.validation.SceneError
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
+import gg.grounds.minestom.lobby.world.LobbyMapSource
 import java.nio.file.Path
 import net.minestom.server.command.CommandManager
 import net.minestom.server.command.builder.Command
@@ -130,8 +133,30 @@ internal class LobbyIntro(
     companion object {
         private val logger = LoggerFactory.getLogger(LobbyIntro::class.java)
 
-        fun load(root: Path, world: Instance, spawn: Pos): LobbyIntro? {
-            val result = SceneStore(root.resolve("cinematics/scenes")).load("intro")
+        // The Stage map predates scene export. Never apply its camera coordinates to other maps.
+        internal fun rewiPreview(source: LobbyMapSource?): Boolean =
+            source is LobbyMapSource.Published &&
+                source.address == "lobby/mainlobby" &&
+                source.version == 23L &&
+                source.sha256 == "043246eacdf7b2c0f4cb1fae7429f6156e6107ed552c2330e4f14d257a1dfff7"
+
+        fun load(
+            root: Path,
+            world: Instance,
+            spawn: Pos,
+            source: LobbyMapSource? = null,
+        ): LobbyIntro? {
+            val authored = SceneStore(root.resolve("cinematics/scenes")).load("intro")
+            val result =
+                if (authored.problem?.code == SceneError.NOT_FOUND && rewiPreview(source)) {
+                    val json =
+                        LobbyIntro::class
+                            .java
+                            .getResourceAsStream("/gg/grounds/lobby/cinematics/intro.json")
+                            ?.bufferedReader()
+                            ?.use { it.readText() } ?: return null
+                    SceneValidator().validate("intro", json)
+                } else authored
             val document = result.document
             if (document == null) {
                 logger.warn(

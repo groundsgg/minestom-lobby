@@ -9,7 +9,7 @@ Use `GROUNDS_BIND_HOST`, `GROUNDS_BIND_PORT`, and `GROUNDS_SERVER_BRAND` to conf
 
 ### Optional lobby intro test
 
-Set `GROUNDS_LOBBY_INTRO=true` before startup to play `cinematics/scenes/intro.json` from the selected map. The included route is authored for the bundled Lobby and ends at its spawn. Leave the flag unset for normal operation. Maps without a valid intro keep the usual spawn flow.
+Set `GROUNDS_LOBBY_INTRO=true` before startup to play `cinematics/scenes/intro.json` from the selected map. When no authored intro exists, the verified Rewi Stage map `lobby/mainlobby` v23 can use the packaged preview. The exact source digest must match. Set `GROUNDS_REWI_TEST_MAP` to an extracted copy of that map to include the terrain clearance test. Leave the flag unset for normal operation. Maps without a valid intro keep the usual spawn flow.
 
 The camera starts once per connection when the client reports that the first spawn has loaded. Press Shift to skip. Use `/intro` within six blocks of spawn to replay. Use `/spawn` to leave a running intro and return to spawn. This test supports one camera chapter up to 30 seconds with vanilla cues. It requires no resource pack.
 
