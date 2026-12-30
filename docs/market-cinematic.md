@@ -11,7 +11,11 @@ question. The lobby accepts the guard model and the gate and footstep sound even
 
 ## Controls
 
-- Run `/market` for an independent preview.
+- Run `/market` for an independent preview. Starting the market cancels your
+  pending or active intro, including while your pack is loading.
+- When the lobby intro is enabled, `/intro` at spawn switches your camera back
+  once the intro is ready. Other market viewers keep their current playback.
+- Use `/spawn` to leave either scene and return to spawn.
 - Each participant runs `/market join` in the same lobby instance. A participant runs
   `/market start` to start the waiting group together.
 - Use `/market pause` and `/market resume` to control the shared clock.

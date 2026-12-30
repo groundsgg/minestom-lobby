@@ -3,6 +3,7 @@ package gg.grounds.minestom.lobby.bootstrap
 import gg.grounds.GameServerRetirement
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.LobbyDevelopmentSetup
+import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialoguePreparation
@@ -53,6 +54,7 @@ internal class LobbyModule(
 ) : GroundsModule {
     private val logger = LoggerFactory.getLogger(LobbyModule::class.java)
     private var eventNode: EventNode<Event>? = null
+    private var intro: LobbyIntro? = null
     private var spawnCommand: SpawnCommand? = null
     private var sceneHost: LobbySceneHost? = null
     private var world: LobbyMap? = null
@@ -190,11 +192,33 @@ internal class LobbyModule(
                 ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
                     true
             }
-        val command = SpawnCommand(spawn, restoreDemo)
+        val arrival =
+            if (configuration.introEnabled)
+                LobbyIntro.load(loaded.root, instanceContainer, spawn, loaded.source)
+            else null
+        intro = arrival
+        val preview =
+            MarketRuntime.load(
+                loaded.root,
+                instanceContainer,
+                configuration.cinematicPackPin,
+                arrival,
+            ) { player ->
+                ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
+                    true
+            }
+        market = preview
+        val command =
+            SpawnCommand(spawn) { player ->
+                preview?.leave(player)
+                arrival?.stop(player)
+                restoreDemo(player)
+            }
         MinecraftServer.getCommandManager().register(command)
         spawnCommand = command
 
         val node = ctx.eventNode("grounds-lobby")
+        arrival?.register(node, MinecraftServer.getCommandManager()) { preview?.stopPlayback(it) }
         preparedDialogue?.let { dialogue ->
             DialoguePackReadiness(dialogue::confirmPack).register(node)
         }
@@ -219,15 +243,8 @@ internal class LobbyModule(
         setup.registerDemo(node)
         if (host == null) LobbyEvents.register(node, instanceContainer, spawn)
         else LobbyEvents.register(node, instanceContainer, spawn, host.ready) { host.isClosed }
-        market =
-            MarketRuntime.load(loaded.root, instanceContainer, configuration.cinematicPackPin) {
-                    player ->
-                    ctx.services
-                        .get<Permissions>()
-                        ?.hasPermission(player.uuid, "grounds.scene.edit") == true
-                }
-                ?.also { it.register(node, MinecraftServer.getCommandManager()) }
-        setup.registerPackOffer(node)
+        preview?.register(node, MinecraftServer.getCommandManager())
+        setup.registerPackOffer(node) { player, id -> arrival?.expectPack(player, id) }
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
         pinWatcher =
@@ -267,6 +284,8 @@ internal class LobbyModule(
             }
         runCatching { lodPilot?.close() }.onFailure { logger.warn("LOD pilot shutdown failed") }
         lodPilot = null
+        intro?.close()
+        intro = null
         developmentSetup?.close()
         developmentSetup = null
         // Close the admission gate first, even if an event already captured our listener node.
