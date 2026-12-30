@@ -2,6 +2,7 @@ package gg.grounds.minestom.lobby.feature.dialogue
 
 import gg.grounds.dialogue.core.port.ActionHandler
 import gg.grounds.dialogue.core.runtime.DialogueStartResult
+import gg.grounds.dialogue.core.runtime.PresentationPreferences
 import gg.grounds.dialogue.minestom.MinestomDialogueRecordedSpeech
 import gg.grounds.dialogue.minestom.MinestomDialogueStart
 import gg.grounds.scene.format.LocalId
@@ -25,6 +26,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
         val binding: LobbyDialogueBinding,
         val defaultLocale: String,
     ) {
+        var cinematic: PresentationPreferences? = null
         var ticket: MinestomDialogueStart? = null
         var actionSessionId: UUID? = null
         var handle: gg.grounds.dialogue.core.runtime.DialogueHandle? = null
@@ -111,9 +113,7 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
         net.minestom.server.MinecraftServer.getGlobalEventHandler().addChild(events)
     }
 
-    fun coordinateStart(
-        start: () -> CompletionStage<SceneActionResult>
-    ): CompletionStage<SceneActionResult> =
+    fun <T> coordinateStart(start: () -> T): T =
         try {
             synchronized(lock) { start() }
         } finally {
@@ -135,13 +135,13 @@ internal class LobbyDialogueSessions(private val instance: Instance) {
             true
         }
 
-    fun admit(
+    fun <T> admit(
         player: Player,
         binding: LobbyDialogueBinding,
         defaultLocale: String,
         initializeLocale: (Session) -> Unit,
-        begin: (Session) -> CompletionStage<SceneActionResult>,
-    ): CompletionStage<SceneActionResult> =
+        begin: (Session) -> T,
+    ): T =
         try {
             synchronized(lock) {
                 val session = Session(player, binding, defaultLocale)

@@ -6,6 +6,7 @@ import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.validation.SceneError
 import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
+import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
 import java.nio.file.Files
@@ -33,13 +34,14 @@ internal class CinematicRuntime(
     private val allowed: (Player) -> Boolean,
     private val intro: LobbyIntro? = null,
     hotbarFont: Boolean = false,
+    dialogueOwner: LobbyDialogues? = null,
     private val now: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     // Both directions of a camera handoff must use the same monitor. LobbyIntro synchronizes
     // on itself, including when a late pack confirmation enables its pending first spawn.
     private val cameraLock: Any = intro ?: this
     private val queue = linkedMapOf<Player, String>()
-    private val host = lazy { CinematicDialogues(hotbarFont) }
+    private val host = lazy { CinematicDialogues(hotbarFont, dialogueOwner) }
     internal val dialogues by host
     private val packed = mutableSetOf<Player>()
 
@@ -274,6 +276,7 @@ internal class CinematicRuntime(
             packPin: String?,
             intro: LobbyIntro? = null,
             hotbarFont: Boolean = false,
+            dialogueOwner: LobbyDialogues? = null,
             allowed: (Player) -> Boolean,
         ): CinematicRuntime? {
             val directory = root.resolve("cinematics/scenes")
@@ -286,7 +289,19 @@ internal class CinematicRuntime(
                     val result = store.load(id)
                     if (result.problem?.code == SceneError.INVALID_ID) continue
                     try {
-                        catalogue[id] = CinematicScene(requireNotNull(result.document))
+                        val document = requireNotNull(result.document)
+                        val problem =
+                            document.checkDialogues { dialogueOwner?.cinematicOutcomes(it) }
+                        if (problem != null) {
+                            logger.warn(
+                                "Cinematic preview disabled (sceneId={}, reason={}, path={})",
+                                id,
+                                problem.code,
+                                problem.path,
+                            )
+                            continue
+                        }
+                        catalogue[id] = CinematicScene(document)
                     } catch (failure: IllegalArgumentException) {
                         logger.warn(
                             "Cinematic preview disabled (sceneId={}, reason={}, path={})",
@@ -305,6 +320,7 @@ internal class CinematicRuntime(
                 allowed,
                 intro,
                 hotbarFont,
+                dialogueOwner,
             )
         }
     }

@@ -5,8 +5,15 @@ import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.scene.Cinematic
 import gg.grounds.cinematic.scene.Shot
-import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
+import gg.grounds.dialogue.core.definition.DialogueBuilder
+import gg.grounds.dialogue.core.definition.DialogueDefinition
+import gg.grounds.dialogue.core.text.TextCatalog
+import gg.grounds.dialogue.core.validation.*
+import gg.grounds.minestom.lobby.feature.dialogue.*
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
+import gg.grounds.scene.format.LocalId
+import gg.grounds.scene.format.SceneId
+import gg.grounds.scene.minestom.SceneRuntimeIdentity
 import java.net.SocketAddress
 import java.nio.file.Path
 import java.util.UUID
@@ -432,6 +439,146 @@ class CinematicRuntimeTest {
         commands.execute(c, "market start")
         frame(81)
         assertEquals(1, third.cameras.size)
+    }
+
+    @Test
+    fun catalogueUsesTerminalNodesInsteadOfIntermediateChoiceIds(
+        @org.junit.jupiter.api.io.TempDir dir: Path
+    ) {
+        val id = StageDialogueContent.DIALOGUE_ID
+        val owner =
+            LobbyDialogues(
+                world,
+                SceneRuntimeIdentity(SceneId("test:harbor"), "test:map", 1),
+                listOf(LobbyDialogueBinding(LocalId("guide"), spawn, id, "guide")),
+                content = { name, generation ->
+                    val graph =
+                        DialogueBuilder.dialogue(name)
+                            .node(
+                                "start",
+                                DialogueDefinition.Message(
+                                    "guide",
+                                    "question",
+                                    null,
+                                    listOf(
+                                        DialogueDefinition.Choice(
+                                            "left",
+                                            "one",
+                                            "confirm",
+                                            false,
+                                            null,
+                                        ),
+                                        DialogueDefinition.Choice(
+                                            "right",
+                                            "two",
+                                            "beacon",
+                                            false,
+                                            null,
+                                        ),
+                                    ),
+                                    null,
+                                ),
+                            )
+                            .node(
+                                "confirm",
+                                DialogueDefinition.Message(
+                                    "guide",
+                                    "detail",
+                                    null,
+                                    emptyList(),
+                                    "pier",
+                                ),
+                            )
+                            .node("pier", DialogueDefinition.End("completed"))
+                            .node("beacon", DialogueDefinition.End("completed"))
+                            .build()
+                    val texts =
+                        TextCatalog(
+                            mapOf(
+                                "en" to
+                                    mapOf(
+                                        "speaker.guide" to "Guide",
+                                        "question" to "Where?",
+                                        "one" to "Dock",
+                                        "two" to "Tower",
+                                        "detail" to "Follow me.",
+                                    )
+                            )
+                        )
+                    val report =
+                        DialogueValidator()
+                            .validate(
+                                graph,
+                                texts,
+                                HostCatalog(
+                                    generation,
+                                    setOf("guide"),
+                                    emptyMap(),
+                                    emptyMap(),
+                                    emptySet(),
+                                    setOf("dialogue.choices"),
+                                    false,
+                                ),
+                                ValidationLimits.defaults(),
+                            )
+                    requireNotNull(report.validated) { report.problems.toString() }
+                },
+            )
+        val files = java.nio.file.Files.createDirectories(dir.resolve("cinematics/scenes"))
+        val source = java.nio.file.Files.readString(root.resolve("cinematics/scenes/harbor.json"))
+        val json =
+            source.substringBefore("\"text\":") +
+                """ "dialogueId":"$id","outcomes":["pier","beacon"]}],"decision":""" +
+                source.substringAfter("\"decision\":")
+        java.nio.file.Files.writeString(files.resolve("harbor.json"), json)
+        val doc = requireNotNull(SceneStore(files).load("harbor").document)
+        assertNull(CinematicRuntime.load(dir, world, pin) { true })
+        assertEquals("$.dialogue[0].outcomes", doc.checkDialogues { setOf("left", "right") }?.path)
+        assertNull(doc.checkDialogues(owner::cinematicOutcomes))
+        val playback =
+            CinematicRuntime(
+                mapOf("harbor" to CinematicScene(doc)),
+                world,
+                pin,
+                { true },
+                dialogueOwner = owner,
+            ) {
+                now
+            }
+        val events = EventNode.all("catalogue")
+        val local = CommandManager()
+        playback.register(events, local)
+        try {
+            val (a, first) = join("Pier")
+            val (b, second) = join("Beacon")
+            fun frame(i: Int) {
+                now = i * 100000000L
+                for (player in listOf(a, b)) events.call(PlayerTickEvent(player))
+                drainDialogue()
+            }
+            for (player in listOf(a, b)) local.execute(player, "cineplay harbor")
+            for (i in 0..12) frame(i)
+            local.execute(a, "cineplay harbor answer left")
+            local.execute(b, "cineplay harbor answer right")
+            drainDialogue()
+            for (i in 13..60) frame(i)
+            assertEquals(1, first.cameras.size)
+            assertEquals(b.entityId, second.cameras.last())
+            repeat(2) {
+                a.inputs().refresh(false, false, false, false, true, false, false)
+                events.call(PlayerInputEvent(a, false, false, false, false, false, false, false))
+                a.inputs().refresh(false, false, false, false, false, false, false)
+                drainDialogue()
+            }
+            for (i in 61..125) frame(i)
+            assertEquals(a.entityId, first.cameras.last())
+            assertTrue(first.packets.any { it is SoundEffectPacket })
+            assertFalse(second.packets.any { it is SoundEffectPacket })
+        } finally {
+            playback.close()
+            owner.closeAsync()
+            drainDialogue()
+        }
     }
 
     @Test

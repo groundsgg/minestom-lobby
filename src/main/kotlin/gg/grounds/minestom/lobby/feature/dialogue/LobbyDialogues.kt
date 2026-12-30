@@ -1,5 +1,6 @@
 package gg.grounds.minestom.lobby.feature.dialogue
 
+import gg.grounds.dialogue.core.definition.DialogueDefinition
 import gg.grounds.dialogue.core.runtime.PresentationPreferences
 import gg.grounds.dialogue.core.runtime.RuntimeOptions
 import gg.grounds.dialogue.core.text.LocaleContext
@@ -201,49 +202,105 @@ internal class LobbyDialogues(
                 return@coordinateStart rejected("Lobby dialogue binding rejected")
             if (!sessions.supersedePrevious(context.player))
                 return@coordinateStart rejected("A dialogue is already active")
-            val validated = contents.getValue(dialogue)
-            sessions.admit(
-                context.player,
-                binding,
-                validated.definition.locales.defaultTag,
-                locales::initialize,
-            ) { session ->
-                val entry = authoredEntries[dialogue]
-                val texts = validated.texts
-                val services =
-                    DialogueServices(
-                        generation,
-                        emptyMap(),
-                        registrations.getValue(dialogue).bindActions {
-                            hostActions.bind(session, it)
-                        },
-                        null,
-                        entry?.resolver ?: TextResolver.catalogue(texts, session.defaultLocale),
-                        registrations.getValue(dialogue).capabilities,
-                    )
-                val speechListener =
-                    if (
-                        binding.dialogue == LobbyGuideContent.DIALOGUE_ID &&
-                            authoredContract == null &&
-                            utterances != null
-                    )
-                        speechListener(session, validated.contentPin)
-                    else MinestomDialogueSpeechListener.NO_OP
-                val ticket =
-                    try {
-                        host.begin(
-                            MinestomDialogueRequest(
-                                UUID.randomUUID().toString(),
-                                context.player,
-                                0,
-                                validated,
-                                services,
-                                emptyMap(),
-                                entry?.locale(session.language, 0)
-                                    ?: LocaleContext(session.language, 0, session.defaultLocale),
-                                preferences(session),
+            begin(context.player, binding, null).result
+        }
+
+    private data class Start(
+        val ticket: MinestomDialogueStart,
+        val result: CompletionStage<SceneActionResult>,
+    )
+
+    internal data class CinematicPresentation(
+        val host: MinestomDialogueHost,
+        val preferences: PresentationPreferences,
+        val input: InputProfile,
+    )
+
+    // Only successful terminal nodes are public exits. Intermediate choices may loop or
+    // change with the dialogue without changing the cinematic contract.
+    fun cinematicOutcomes(id: String): Set<String>? {
+        if (metadataContract != null || bindings.singleOrNull { it.dialogue == id } == null)
+            return null
+        val graph = contents[id]?.definition ?: return null
+        val exits =
+            graph.nodes
+                .filterValues { it is DialogueDefinition.End && it.reason == "completed" }
+                .keys
+        if (exits.isEmpty()) return null
+        val first = graph.nodes[graph.entry]
+        if (first is DialogueDefinition.Message && first.choices.isEmpty() && first.next in exits)
+            return emptySet()
+        return exits
+    }
+
+    fun beginCinematic(
+        player: Player,
+        id: String,
+        presentation: CinematicPresentation,
+    ): MinestomDialogueStart? =
+        sessions.coordinateStart {
+            if (
+                !admission.allowed ||
+                    !sessions.isOpen ||
+                    !player.isOnline ||
+                    player.instance !== instance ||
+                    cinematicOutcomes(id) == null ||
+                    !sessions.supersedePrevious(player)
+            )
+                return@coordinateStart null
+            begin(player, bindings.single { it.dialogue == id }, presentation).ticket
+        }
+
+    private fun begin(
+        player: Player,
+        binding: LobbyDialogueBinding,
+        cinematic: CinematicPresentation?,
+    ): Start {
+        val dialogue = binding.dialogue
+        val validated = contents.getValue(dialogue)
+        return sessions.admit(
+            player,
+            binding,
+            validated.definition.locales.defaultTag,
+            locales::initialize,
+        ) { session ->
+            session.cinematic = cinematic?.preferences
+            val entry = authoredEntries[dialogue]
+            val texts = validated.texts
+            val services =
+                DialogueServices(
+                    generation,
+                    emptyMap(),
+                    registrations.getValue(dialogue).bindActions { hostActions.bind(session, it) },
+                    null,
+                    entry?.resolver ?: TextResolver.catalogue(texts, session.defaultLocale),
+                    registrations.getValue(dialogue).capabilities,
+                )
+            val speechListener =
+                if (
+                    binding.dialogue == LobbyGuideContent.DIALOGUE_ID &&
+                        authoredContract == null &&
+                        utterances != null
+                )
+                    speechListener(session, validated.contentPin)
+                else MinestomDialogueSpeechListener.NO_OP
+            val ticket =
+                try {
+                    (cinematic?.host ?: host).begin(
+                        MinestomDialogueRequest(
+                            UUID.randomUUID().toString(),
+                            player,
+                            0,
+                            validated,
+                            services,
+                            emptyMap(),
+                            entry?.locale(session.language, 0)
+                                ?: LocaleContext(session.language, 0, session.defaultLocale),
+                            preferences(session),
+                            if (cinematic != null) emptyMap()
+                            else
                                 mapOf(
-                                    speaker to
+                                    binding.speaker to
                                         MinestomSpeakerBinding(
                                             generation,
                                             instance,
@@ -257,39 +314,45 @@ internal class LobbyDialogues(
                                             },
                                         )
                                 ),
-                                null,
-                                DIALOGUE_INPUT,
-                                0,
-                                speechListener,
-                                { binding.replacementLabel?.hideFor(context.player) },
-                                { position, duration ->
-                                    binding.replacementLabel?.riseFor(
-                                        context.player,
-                                        position,
-                                        duration,
-                                    )
-                                },
-                            )
+                            null,
+                            cinematic?.input ?: DIALOGUE_INPUT,
+                            0,
+                            speechListener,
+                            {
+                                if (cinematic == null) binding.replacementLabel?.hideFor(player)
+                                else null
+                            },
+                            { position, duration ->
+                                if (cinematic == null)
+                                    binding.replacementLabel?.riseFor(player, position, duration)
+                                else null
+                            },
                         )
-                    } catch (failure: Throwable) {
-                        sessions.release(session)
-                        throw failure
-                    }
-                sessions.attachTicket(session, ticket)
-                locales.subscribe(session)
+                    )
+                } catch (failure: Throwable) {
+                    sessions.release(session)
+                    throw failure
+                }
+            sessions.attachTicket(session, ticket)
+            locales.subscribe(session)
+            val resultStage =
                 ticket
                     .result()
                     .whenComplete { _, failure -> if (failure != null) sessions.release(session) }
                     .thenApply { result -> sessions.started(session, result) }
                     .whenComplete { _, _ -> sessions.cancelReleasedMenus() }
-            }
+            Start(ticket, resultStage)
         }
+    }
 
     private fun preferences(session: LobbyDialogueSessions.Session): PresentationPreferences {
         val motionReduced = reducedMotion(session.player)
         val base =
-            if (isGuide(session.binding)) guidePreferences(motionReduced) else NPC_PREFERENCES
-        val position = session.binding.replacementLabel?.position
+            session.cinematic
+                ?: if (isGuide(session.binding)) guidePreferences(motionReduced)
+                else NPC_PREFERENCES
+        val position =
+            if (session.cinematic == null) session.binding.replacementLabel?.position else null
         val effects = base.effects + ("npcFaceViewer" to presentation.faceViewer.toString())
         val nameplateEffects =
             if (position == null) effects
@@ -300,7 +363,8 @@ internal class LobbyDialogues(
         return PresentationPreferences(
                 base.surfaceKey,
                 base.graphemeDelay,
-                if (position == null) base.reducedMotion else motionReduced,
+                if (position == null && session.cinematic == null) base.reducedMotion
+                else motionReduced,
                 nameplateEffects,
             )
             .withMessageDurations(

@@ -31,7 +31,10 @@ import net.minestom.server.network.packet.server.play.PlayerInfoUpdatePacket
 /**
  * One native dialogue host per scene. The camera owns post effects and the timeline owns expiry.
  */
-internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseable {
+internal class CinematicDialogues(
+    private val hotbarFont: Boolean,
+    private val owner: LobbyDialogues? = null,
+) : AutoCloseable {
     private val host =
         MinestomDialogueHost(
             MinestomDialogueOptions(
@@ -57,6 +60,7 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
                         when (request.phase) {
                             DialogueView.HintPhase.REVEAL -> LobbyMessage.CINEMATIC_REVEAL
                             DialogueView.HintPhase.CHOOSE -> LobbyMessage.CINEMATIC_CHOOSE
+                            DialogueView.HintPhase.CONTINUE -> LobbyMessage.CINEMATIC_CONTINUE
                             else -> LobbyMessage.CINEMATIC_SKIP
                         }
                     UiLabelSource.UiLabels(
@@ -96,8 +100,9 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
         speaker: LobbyMessage,
     ) : DialoguePanel {
         private val answer = CompletableFuture<String>()
-        private val ticket: MinestomDialogueStart
+        private val ticket: MinestomDialogueStart?
         private val started: CompletableFuture<DialogueStartResult>
+        private var terminal: CompletableFuture<DialogueEnd>? = null
         private var impulse = 0L
         private var closed = false
         private var delivered = false
@@ -133,7 +138,41 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
             )
         }
 
+        private val interactive = prompt.line.outcomes.isNotEmpty()
+
         init {
+            val presentation =
+                LobbyDialogues.CinematicPresentation(
+                    host,
+                    PresentationPreferences(
+                        "hud",
+                        Duration.ofMillis(35),
+                        false,
+                        mapOf(
+                            "typingSound" to "true",
+                            "choiceSounds" to "true",
+                            "hideHud" to interactive.toString(),
+                        ),
+                    ),
+                    InputProfile.defaults().let {
+                        InputProfile(it.open, it.confirm, it.primaryConfirm, false, it.quietPeriod)
+                    },
+                )
+            val ref = prompt.line.reference
+            ticket =
+                if (ref == null) inline(speaker, presentation)
+                else owner?.beginCinematic(player, ref.id, presentation)
+            started =
+                ticket?.result()?.toCompletableFuture()
+                    ?: CompletableFuture.failedFuture(
+                        IllegalStateException("Dialogue admission denied")
+                    )
+        }
+
+        private fun inline(
+            speaker: LobbyMessage,
+            presentation: LobbyDialogues.CinematicPresentation,
+        ): MinestomDialogueStart {
             val locale = SidebarLocale.localeOf(player)
             val tag = locale.toLanguageTag()
             val role = prompt.line.speaker ?: "narrator"
@@ -168,7 +207,10 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
                     .build()
             val labels =
                 prompt.choices.mapKeys { "choice.${it.key}" } +
-                    mapOf("line" to prompt.text, "speaker.$role" to label(speaker, locale))
+                    mapOf(
+                        "line" to requireNotNull(prompt.text),
+                        "speaker.$role" to label(speaker, locale),
+                    )
             val capabilities = setOf("dialogue.choices")
             val catalog =
                 HostCatalog(
@@ -202,47 +244,27 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
                     capabilities,
                 )
             // A HUD speaker has no world anchor. The SDK therefore never samples the locked camera.
-            ticket =
-                host.begin(
-                    MinestomDialogueRequest(
-                        UUID.randomUUID().toString(),
-                        player,
-                        0,
-                        content,
-                        services,
-                        emptyMap(),
-                        LocaleContext(tag, 0, tag),
-                        PresentationPreferences(
-                            "hud",
-                            Duration.ofMillis(35),
-                            false,
-                            mapOf(
-                                "typingSound" to "true",
-                                "choiceSounds" to "true",
-                                "hideHud" to prompt.choices.isNotEmpty().toString(),
-                            ),
-                        ),
-                        emptyMap(),
-                        null,
-                        // The SDK retains slot protection and restoration. Only one producer
-                        // may allocate impulse IDs for movement, jump and wheel selection.
-                        InputProfile.defaults().let {
-                            InputProfile(
-                                it.open,
-                                it.confirm,
-                                it.primaryConfirm,
-                                false,
-                                it.quietPeriod,
-                            )
-                        },
-                        0,
-                    )
+            return host.begin(
+                MinestomDialogueRequest(
+                    UUID.randomUUID().toString(),
+                    player,
+                    0,
+                    content,
+                    services,
+                    emptyMap(),
+                    LocaleContext(tag, 0, tag),
+                    presentation.preferences,
+                    emptyMap(),
+                    null,
+                    presentation.input,
+                    0,
                 )
-            started = ticket.result().toCompletableFuture()
+            )
         }
 
         private fun handle() =
-            if (closed) null else (started.getNow(null) as? DialogueStartResult.Started)?.handle
+            if (closed || started.isCompletedExceptionally) null
+            else (started.getNow(null) as? DialogueStartResult.Started)?.handle
 
         private fun stamp(view: DialogueView) =
             DialogueInput.InputStamp(view.sessionId, view.renderRevision, ++impulse)
@@ -251,22 +273,31 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
             val handle = handle() ?: return
             val view = handle.snapshot()
             val index = view.choices.indexOfFirst { it.id == view.selectedChoiceId }
-            if (index < 0) return
-            val next = view.choices[Math.floorMod(index + delta, view.choices.size)]
+            if (view.choices.isEmpty()) return
+            val next =
+                view.choices[
+                        Math.floorMod(
+                            (if (index < 0 && delta < 0) 0 else index) + delta,
+                            view.choices.size,
+                        )]
             handle.submit(DialogueInput.Select(stamp(view), next.id))
         }
 
         fun confirm() {
             val handle = handle() ?: return
             val view = handle.snapshot()
-            if (view.state == DialogueView.State.REVEALING || view.choices.isNotEmpty())
+            if (
+                (interactive && prompt.line.reference != null) ||
+                    view.state == DialogueView.State.REVEALING ||
+                    view.choices.isNotEmpty()
+            )
                 handle.submit(DialogueInput.Confirm(stamp(view), view.selectedChoiceId))
         }
 
         fun answer(id: String) {
-            if (id !in prompt.choices) return
             val handle = handle() ?: return
             val view = handle.snapshot()
+            if (view.choices.none { it.id == id }) return
             val select = stamp(view)
             val confirm = ++impulse
             val afterReveal = ++impulse
@@ -298,26 +329,51 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
         fun tick() {
             if (closed) return
             if (delivered) return
+            if (ticket == null || started.isCompletedExceptionally) {
+                delivered = true
+                if (interactive) prompt.cancel()
+                return
+            }
             val result = started.getNow(null)
             if (result is DialogueStartResult.Rejected) {
                 delivered = true
                 logger.warn(
                     "Cinematic dialogue rejected (lineId={}, reason={})",
-                    prompt.line.text.id,
+                    prompt.line.reference?.id ?: prompt.line.text?.id,
                     result.code,
                 )
-                if (prompt.choices.isNotEmpty()) prompt.cancel()
+                if (interactive) prompt.cancel()
                 return
             }
             if (
                 !wheelEnabled &&
                     result is DialogueStartResult.Started &&
                     ticket.status().effectiveSurface == "hud" &&
-                    prompt.choices.isNotEmpty() &&
+                    interactive &&
                     !answer.isDone
             ) {
                 wheelMode(GameMode.ADVENTURE)
                 wheelEnabled = true
+            }
+            if (
+                interactive &&
+                    prompt.line.reference != null &&
+                    result is DialogueStartResult.Started
+            ) {
+                val completion =
+                    terminal
+                        ?: result.handle.completion().toCompletableFuture().also { terminal = it }
+                if (!completion.isDone) return
+                delivered = true
+                val exit = result.handle.snapshot().nodeId
+                if (
+                    !completion.isCompletedExceptionally &&
+                        completion.getNow(null)?.reason == DialogueEndReason.COMPLETED &&
+                        exit in prompt.line.outcomes
+                )
+                    prompt.answer(exit)
+                else prompt.cancel()
+                return
             }
             answer.getNow(null)?.let {
                 delivered = true
@@ -331,7 +387,7 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
             if (closed) return
             closed = true
             try {
-                ticket.cancel(DialogueEndReason.CANCELLED)
+                ticket?.cancel(DialogueEndReason.CANCELLED)
             } finally {
                 // Playback restores the real mode after closing its last dialogue panel.
                 if (wheelEnabled) wheelMode(GameMode.SPECTATOR)
