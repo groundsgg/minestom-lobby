@@ -10,6 +10,8 @@ import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import java.nio.file.Path
+import java.util.UUID
+import net.kyori.adventure.resource.ResourcePackStatus
 import net.minestom.server.command.CommandManager
 import net.minestom.server.command.builder.Command
 import net.minestom.server.coordinate.Pos
@@ -28,31 +30,62 @@ internal class LobbyIntro(
     private val plan: CompiledCinematic,
     private val now: () -> Long = System::nanoTime,
 ) : AutoCloseable {
-    private val waiting = mutableSetOf<Player>()
+    private class Readiness {
+        var loaded = false
+        var requested = false
+        val pending = mutableSetOf<UUID>()
+        val failed = mutableSetOf<UUID>()
+    }
+
+    private val readiness = mutableMapOf<Player, Readiness>()
     private val sessions = mutableMapOf<Player, Playback>()
     private var closed = false
     private var manager: CommandManager? = null
     private val command =
         Command("intro").apply {
             setDefaultExecutor { sender, _ ->
-                if (sender is Player) play(sender)
+                if (sender is Player) replay(sender)
                 else LobbyMessages.text.send(sender, LobbyMessage.PLAYERS_ONLY)
             }
         }
 
-    /** Client readiness is separate from the server spawn, particularly on a cold join. */
+    /** Register each lobby-owned pack before offering it, even during configuration. */
+    @Synchronized
+    fun expectPack(player: Player, id: UUID) {
+        if (closed) return
+        val state = readiness.getOrPut(player) { Readiness() }
+        state.failed.remove(id)
+        state.pending.add(id)
+    }
+
     fun register(node: EventNode<Event>, commands: CommandManager) {
         commands.register(command)
         manager = commands
         node.addListener(PlayerSpawnEvent::class.java) { event ->
             synchronized(this) {
                 stop(event.player)
-                if (!closed && event.isFirstSpawn && event.player.instance === world)
-                    waiting.add(event.player)
+                if (!closed && event.player.instance === world) {
+                    val state = readiness.getOrPut(event.player) { Readiness() }
+                    state.loaded = false
+                    state.requested = event.isFirstSpawn
+                }
             }
         }
         node.addListener(PlayerLoadedEvent::class.java) { event ->
-            synchronized(this) { if (waiting.remove(event.player)) play(event.player) }
+            synchronized(this) { readiness[event.player]?.loaded = true }
+        }
+        node.addListener(PlayerResourcePackStatusEvent::class.java) { event ->
+            synchronized(this) {
+                val state = readiness[event.player] ?: return@synchronized
+                if (
+                    !event.status.intermediate() &&
+                        state.pending.remove(event.packUuid) &&
+                        event.status != ResourcePackStatus.SUCCESSFULLY_LOADED
+                ) {
+                    state.failed.add(event.packUuid)
+                    state.requested = false
+                }
+            }
         }
         node.addListener(PlayerTickEvent::class.java) { tick(it.player) }
         node.addListener(PlayerInputEvent::class.java) {
@@ -61,13 +94,28 @@ internal class LobbyIntro(
         node.addListener(PlayerMoveEvent::class.java) { event ->
             synchronized(this) { if (event.player in sessions) event.isCancelled = true }
         }
-        node.addListener(PlayerDisconnectEvent::class.java) { stop(it.player) }
+        node.addListener(PlayerDisconnectEvent::class.java) { event ->
+            synchronized(this) {
+                readiness.remove(event.player)
+                stop(event.player)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun replay(player: Player) {
+        val state = readiness[player] ?: return
+        if (player in sessions) return
+        if (state.failed.isNotEmpty()) {
+            LobbyMessages.text.send(player, LobbyMessage.INTRO_PACK_FAILED)
+            return
+        }
+        state.requested = true
     }
 
     @Synchronized
     private fun play(player: Player) {
         if (closed || player.instance !== world || !player.isOnline || player in sessions) return
-        waiting.remove(player)
         if (player.position.distance(spawn) > 6.0) {
             LobbyMessages.text.send(player, LobbyMessage.INTRO_RANGE)
             return
@@ -90,6 +138,17 @@ internal class LobbyIntro(
 
     @Synchronized
     private fun tick(player: Player) {
+        val state = readiness[player]
+        if (
+            state != null &&
+                state.requested &&
+                state.loaded &&
+                state.pending.isEmpty() &&
+                state.failed.isEmpty()
+        ) {
+            state.requested = false
+            play(player)
+        }
         val playback = sessions[player] ?: return
         try {
             playback.tick(now())
@@ -107,7 +166,7 @@ internal class LobbyIntro(
 
     @Synchronized
     fun stop(player: Player) {
-        waiting.remove(player)
+        readiness[player]?.requested = false
         val playback = sessions.remove(player) ?: return
         try {
             playback.skip()
@@ -123,7 +182,7 @@ internal class LobbyIntro(
     override fun close() {
         synchronized(this) {
             closed = true
-            waiting.clear()
+            readiness.clear()
             sessions.keys.toList().forEach(::stop)
         }
         manager?.unregister(command)

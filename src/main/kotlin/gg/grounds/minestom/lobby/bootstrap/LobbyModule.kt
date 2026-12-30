@@ -229,7 +229,7 @@ internal class LobbyModule(
         setup.registerDemo(node)
         if (host == null) LobbyEvents.register(node, instanceContainer, spawn)
         else LobbyEvents.register(node, instanceContainer, spawn, host.ready) { host.isClosed }
-        setup.registerPackOffer(node)
+        setup.registerPackOffer(node) { player, id -> arrival?.expectPack(player, id) }
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
         pinWatcher =

@@ -58,13 +58,18 @@ internal class LobbyDevelopmentSetup(
     }
 
     /** Runs after world admission so the listener sees its selected spawning instance. */
-    fun registerPackOffer(node: EventNode<Event>) {
+    fun registerPackOffer(
+        node: EventNode<Event>,
+        beforeOffer: (Player, java.util.UUID) -> Unit = { _, _ -> },
+    ) {
         if (demoAccess == null || settings.npcInContentPack) return
         val selectedPack = requireNotNull(pack)
         // Minestom waits for the request's future before completing configuration.
         node.addListener(AsyncPlayerConfigurationEvent::class.java) {
-            if (it.spawningInstance === instance && it.player.isOnline)
+            if (it.spawningInstance === instance && it.player.isOnline) {
+                beforeOffer(it.player, selectedPack.id)
                 selectedPack.offer(it.player)
+            }
         }
     }
 

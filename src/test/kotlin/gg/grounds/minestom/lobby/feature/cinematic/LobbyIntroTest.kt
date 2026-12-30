@@ -7,6 +7,7 @@ import java.net.SocketAddress
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.test.*
+import net.kyori.adventure.resource.ResourcePackStatus
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.CommandManager
 import net.minestom.server.coordinate.Pos
@@ -65,6 +66,59 @@ class LobbyIntroTest {
         intro.close()
         world.players.toList().forEach { it.remove() }
         MinecraftServer.getInstanceManager().unregisterInstance(world)
+    }
+
+    @Test
+    fun waitsForEveryPackAndIgnoresUnrelatedAndIntermediateReplies() {
+        val connection = Connection()
+        val p = Player(connection, GameProfile(UUID.randomUUID(), "Loading"))
+        p.setInstance(world, spawn).join()
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        intro.expectPack(p, first)
+        fun status(id: UUID, status: ResourcePackStatus) {
+            node.call(PlayerResourcePackStatusEvent(p, id, status))
+            node.call(PlayerTickEvent(p))
+        }
+        status(first, ResourcePackStatus.SUCCESSFULLY_LOADED)
+        node.call(PlayerSpawnEvent(p, world, true))
+        intro.expectPack(p, second)
+        commands.execute(p, "intro")
+        node.call(PlayerLoadedEvent(p))
+        status(UUID.randomUUID(), ResourcePackStatus.SUCCESSFULLY_LOADED)
+        status(second, ResourcePackStatus.ACCEPTED)
+        status(second, ResourcePackStatus.DOWNLOADED)
+        assertTrue(connection.cameras.isEmpty())
+        status(second, ResourcePackStatus.SUCCESSFULLY_LOADED)
+        assertEquals(1, connection.cameras.size)
+        intro.stop(p)
+        status(second, ResourcePackStatus.SUCCESSFULLY_LOADED)
+        assertEquals(p.entityId, connection.cameras.last())
+    }
+
+    @Test
+    fun declineFailureAndSkipNeverStartALateIntro() {
+        for (result in
+            listOf(
+                ResourcePackStatus.DECLINED,
+                ResourcePackStatus.FAILED_DOWNLOAD,
+                ResourcePackStatus.SUCCESSFULLY_LOADED,
+            )) {
+            val connection = Connection()
+            val p = Player(connection, GameProfile(UUID.randomUUID(), "Waiting"))
+            p.setInstance(world, spawn).join()
+            val id = UUID.randomUUID()
+            node.call(PlayerSpawnEvent(p, world, true))
+            intro.expectPack(p, id)
+            node.call(PlayerLoadedEvent(p))
+            if (result == ResourcePackStatus.SUCCESSFULLY_LOADED) intro.stop(p)
+            node.call(PlayerResourcePackStatusEvent(p, id, result))
+            if (result != ResourcePackStatus.SUCCESSFULLY_LOADED) commands.execute(p, "intro")
+            node.call(PlayerTickEvent(p))
+            assertTrue(connection.cameras.isEmpty())
+            node.call(PlayerDisconnectEvent(p))
+            p.remove()
+        }
     }
 
     @Test
