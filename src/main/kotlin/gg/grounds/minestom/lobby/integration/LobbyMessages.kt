@@ -21,6 +21,7 @@ internal enum class LobbyMessage(override val id: String) : MessageKey {
     CINEMATIC_NARRATOR("cinematic.narrator"),
     CINEMATIC_REVEAL("cinematic.reveal"),
     CINEMATIC_CHOOSE("cinematic.choose"),
+    CINEMATIC_CONTINUE("cinematic.continue"),
     CINEMATIC_SKIP("cinematic.skip"),
     MARKET_PLACE("market.place"),
     MARKET_INTRO("market.intro"),
