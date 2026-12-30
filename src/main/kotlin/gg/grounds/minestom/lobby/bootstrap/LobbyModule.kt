@@ -12,6 +12,7 @@ import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
+import gg.grounds.minestom.lobby.feature.market.MarketRuntime
 import gg.grounds.minestom.lobby.feature.spawn.LobbyEvents
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.*
@@ -56,6 +57,7 @@ internal class LobbyModule(
     private var sceneHost: LobbySceneHost? = null
     private var world: LobbyMap? = null
     private var lodPilot: AutoCloseable? = null
+    private var market: MarketRuntime? = null
     private var pinWatcher: LobbyPinWatcher? = null
     private var developmentSetup: LobbyDevelopmentSetup? = null
 
@@ -217,6 +219,14 @@ internal class LobbyModule(
         setup.registerDemo(node)
         if (host == null) LobbyEvents.register(node, instanceContainer, spawn)
         else LobbyEvents.register(node, instanceContainer, spawn, host.ready) { host.isClosed }
+        market =
+            MarketRuntime.load(loaded.root, instanceContainer, configuration.cinematicPackPin) {
+                    player ->
+                    ctx.services
+                        .get<Permissions>()
+                        ?.hasPermission(player.uuid, "grounds.scene.edit") == true
+                }
+                ?.also { it.register(node, MinecraftServer.getCommandManager()) }
         setup.registerPackOffer(node)
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
@@ -243,6 +253,8 @@ internal class LobbyModule(
     }
 
     override fun stop() {
+        market?.close()
+        market = null
         val watcher = pinWatcher
         pinWatcher = null
         runCatching { watcher?.close() }
