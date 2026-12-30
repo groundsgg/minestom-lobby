@@ -92,6 +92,10 @@ internal class MarketRuntime(
     internal fun confirmPack(player: Player, state: DialoguePackReadiness.State): Unit =
         synchronized(cameraLock) {
             if (manager == null) return
+            scene.dialogues.confirmPack(
+                player,
+                state.copy(ready = state.ready && state.pin == packPin),
+            )
             if (state.ready && state.pin == packPin) packed.add(player)
             else if (packed.remove(player) && active[player]?.viewers?.get(player)?.packed == true)
                 leave(player)
@@ -201,6 +205,7 @@ internal class MarketRuntime(
             queue.clear()
             packed.clear()
             active.keys.toList().forEach(::leave)
+            scene.closeDialogues()
         }
 
     companion object {

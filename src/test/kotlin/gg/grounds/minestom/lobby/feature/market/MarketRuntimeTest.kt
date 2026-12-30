@@ -36,7 +36,7 @@ class MarketRuntimeTest {
     private val document = SceneStore(root.resolve("cinematics/scenes")).load("market").document!!
     private val scene = MarketScene(document, hotbarFont = true)
     private var now = 0L
-    private val pin = "a".repeat(64)
+    private val pin = gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues.assets.pin
     private val spawn = Pos(36.5, 65.0, 30.0)
     private val introPlan = Cinematic(listOf(Shot("market"))).compile(document.paths::getValue)
     private val intro = LobbyIntro(world, spawn, introPlan) { now }
@@ -76,9 +76,14 @@ class MarketRuntimeTest {
         )
     }
 
+    private fun drainDialogue() {
+        repeat(50) { world.scheduler().process() }
+    }
+
     @AfterTest
     fun close() {
         runtime.close()
+        drainDialogue()
         intro.close()
         world.players.toList().forEach { it.remove() }
         MinecraftServer.getInstanceManager().unregisterInstance(world)
@@ -133,6 +138,31 @@ class MarketRuntimeTest {
     }
 
     @Test
+    fun nativeHudPresentsNarrationAndSpeakerWithoutChatCopies() {
+        val (player, client) = join("First")
+        runtime.confirmPack(player, DialoguePackReadiness.State(1, true, pin))
+        commands.execute(player, "market")
+        for (i in 0..71) {
+            now = i * 100000000L
+            node.call(PlayerTickEvent(player))
+            drainDialogue()
+            if (i in listOf(8, 22, 51, 71)) {
+                val bar = client.packets.filterIsInstance<ActionBarPacket>().last().text()
+                val plain = PlainTextComponentSerializer.plainText().serialize(bar)
+                assertTrue(plain.contains(if (i < 50) "Narrator" else "Guard"), plain)
+                assertTrue(bar.toString().contains("grounds:cinematic/hud_below"))
+            }
+        }
+        assertTrue(client.packets.none { it is SystemChatPacket })
+        commands.execute(player, "market skip")
+        drainDialogue()
+        assertEquals(
+            Component.empty(),
+            client.packets.filterIsInstance<ActionBarPacket>().last().text(),
+        )
+    }
+
+    @Test
     fun lockedCameraUsesPerViewerKeysAndClearsBothPanels() {
         val (a, first) = join("First")
         val (b, second) = join("Second")
@@ -155,12 +185,23 @@ class MarketRuntimeTest {
             node.call(PlayerInputEvent(player, false, false, false, false, false, false, false))
             player.inputs().refresh(false, false, false, false, false, false, false)
             node.call(PlayerInputEvent(player, false, false, left, right, jump, shift, false))
+            drainDialogue()
         }
+        for (player in listOf(a, b)) runtime.confirmPack(
+            player,
+            DialoguePackReadiness.State(1, true, pin),
+        )
         fun Connection.bar() = packets.filterIsInstance<ActionBarPacket>().last().text()
         fun Connection.label() = PlainTextComponentSerializer.plainText().serialize(bar())
         for (i in 0..71) frame(100L * i)
+        drainDialogue()
+        val revealing = first.label()
+        assertTrue(first.bar().toString().contains("grounds:cinematic/hud_below"))
+        press(a, jump = true)
+        press(b, jump = true)
         val initial = first.label()
-        assertTrue(initial.contains("[ "))
+        assertNotEquals(revealing, initial)
+        assertTrue(initial.contains("Where would you like to go?"), initial)
         assertEquals(initial, second.label())
         press(a, right = true)
         val changed = first.label()
@@ -169,12 +210,10 @@ class MarketRuntimeTest {
         press(a, left = true)
         assertEquals(initial, first.label())
         press(a, right = true)
-        val count = first.packets.count { it is ActionBarPacket }
-        repeat(21) { frame(7100) }
-        assertTrue(first.packets.count { it is ActionBarPacket } > count)
         assertEquals(changed, first.label())
         press(a, jump = true)
         frame(7200)
+        drainDialogue()
         assertEquals(Component.empty(), first.bar())
         assertEquals(initial, second.label())
         press(b, shift = true, jump = true)
@@ -187,6 +226,7 @@ class MarketRuntimeTest {
     fun independentChoicesTravelAndCutThroughBothEndings() {
         val (a, first) = join("First")
         val (b, second) = join("Second")
+        runtime.confirmPack(a, DialoguePackReadiness.State(1, true, pin))
         val gate = scene.open(a, true)
         val square = scene.open(b, false)
         for ((viewer, offset) in listOf(gate to 0L, square to 1000000000L)) {
@@ -199,18 +239,13 @@ class MarketRuntimeTest {
             }
             for (i in 8..71) playback.tick(offset + i * 100000000L)
             assertTrue(playback.awaitingInput)
-            val bar =
-                (if (viewer === gate) first else second)
-                    .packets
-                    .filterIsInstance<ActionBarPacket>()
-                    .last()
-                    .text()
-            assertEquals(
-                if (viewer === gate) "grounds:cinematic/hotbar" else null,
-                bar.font()?.asString(),
-            )
+            drainDialogue()
+            if (viewer === gate) assertTrue(first.packets.any { it is ActionBarPacket })
+            else assertTrue(second.packets.any { it is SystemChatPacket })
             val choice = if (viewer === gate) "gate" else "square"
             viewer.dialogue.answer(choice)
+            drainDialogue()
+            viewer.dialogue.tick()
             for (i in 72..200) if (playback.result == null) playback.tick(offset + i * 100000000L)
             assertEquals(choice, playback.currentScene)
             assertEquals(Result.COMPLETED, playback.result)
@@ -267,7 +302,9 @@ class MarketRuntimeTest {
         assertEquals(a.entityId, first.cameras.last())
         assertEquals(1, second.cameras.size)
         frame(16500)
+        drainDialogue()
         commands.execute(b, "market square")
+        drainDialogue()
         for (i in 166..260) frame(i * 100L)
         assertEquals(b.entityId, second.cameras.last())
     }
