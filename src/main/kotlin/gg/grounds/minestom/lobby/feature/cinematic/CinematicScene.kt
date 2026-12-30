@@ -1,12 +1,9 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneDocument
-import gg.grounds.cinematic.core.Vec3
-import gg.grounds.cinematic.dialogue.ReplyKind
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.scene.Transition
-import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.DecisionRule
 import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import kotlin.math.abs
@@ -59,34 +56,10 @@ internal class CinematicScene(
         val playback = Playback.sequence(document.plan, Vec.ZERO, player, terrain, packed)
         try {
             val dialogue = SceneDialogue(player, dialogues, id)
-            fun track(key: String) =
-                document.chapters.getValue(key).let { chapter ->
-                    dialogue.track(document.graph.scenes.getValue(key).plan, chapter.dialogue) {
-                        reply ->
-                        if (reply.kind == ReplyKind.TIMEOUT) playback.decide(DecisionEnd.TIMEOUT)
-                        else if (reply.kind == ReplyKind.CANCELLED)
-                            playback.decide(DecisionEnd.CANCELLED)
-                        else reply.answer?.let(playback::choose)
-                    }
-                }
-            playback.bindActors(
-                { role -> actors.bind(player, role) },
-                { _, _, _ ->
-                    player.position.let { Vec3(it.x(), it.y() + player.eyeHeight, it.z()) }
-                },
+            playback.bindScene(
+                document,
+                dialogue.providers({ role -> actors.bind(player, role) }, visuals),
             )
-            playback.bindStory(document.graph, ::track)
-            playback.bindVisuals {
-                document.chapters.getValue(playback.currentScene ?: id).visuals.open(visuals)
-            }
-            playback.bindAudio { plan ->
-                sceneSounds(
-                    player,
-                    plan,
-                    document.chapters.getValue(playback.currentScene ?: id).audio,
-                )
-            }
-            playback.bindDialogue(track(id))
             return Viewer(playback, dialogue, packed)
         } catch (failure: Exception) {
             playback.close()
