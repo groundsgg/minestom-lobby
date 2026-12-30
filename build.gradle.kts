@@ -291,6 +291,7 @@ if (existingNpcCatalog != null) {
 dependencies {
     testImplementation(kotlin("test"))
     implementation("io.micrometer:micrometer-core:1.16.6")
+    implementation("gg.grounds:cinematic-minestom:0.8.0")
     implementation("gg.grounds:service-maps-lod-runtime:1.16.0")
     implementation(platform("gg.grounds:grounds-dependencies:1.0.0"))
 

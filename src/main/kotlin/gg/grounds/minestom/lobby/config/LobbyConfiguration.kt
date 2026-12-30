@@ -21,6 +21,7 @@ import java.util.Collections
 /** Captures host inputs once; owner validation still runs at its original lifecycle phase. */
 internal class LobbyConfiguration
 private constructor(private val environment: Map<String, String>, npcContentProperty: String?) {
+    val introEnabled = environment["GROUNDS_LOBBY_INTRO"] == "true"
     val world =
         LobbyWorldSettings(
             environment["GROUNDS_LOBBY_MAP"],

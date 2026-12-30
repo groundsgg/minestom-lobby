@@ -1,0 +1,122 @@
+{
+  "type": "scene",
+  "version": 1,
+  "id": "intro",
+  "paths": [
+    {
+      "id": "arrival",
+      "points": [
+        {
+          "position": [
+            -15.5,
+            162,
+            85
+          ],
+          "lookAt": [
+            1,
+            146,
+            115
+          ],
+          "holdSeconds": 0,
+          "speed": 6,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [
+            -15,
+            155,
+            94
+          ],
+          "lookAt": [
+            0,
+            143,
+            109
+          ],
+          "holdSeconds": 0,
+          "speed": 6,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [
+            -13.5,
+            149,
+            102
+          ],
+          "lookAt": [
+            -1,
+            142,
+            101
+          ],
+          "holdSeconds": 0,
+          "speed": 5.5,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [
+            -9,
+            146,
+            109
+          ],
+          "lookAt": [
+            -2,
+            142,
+            97
+          ],
+          "holdSeconds": 0,
+          "speed": 5,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [
+            -6,
+            144.5,
+            115
+          ],
+          "lookAt": [
+            -3,
+            143,
+            98
+          ],
+          "holdSeconds": 0,
+          "speed": 4,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [
+            -3.5,
+            143.62,
+            117.5
+          ],
+          "lookAt": [
+            -3.4530085,
+            144.0911793,
+            99.5062294
+          ],
+          "holdSeconds": 0,
+          "speed": 3,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "path": "arrival",
+      "cues": [
+        {
+          "point": 1,
+          "caption": "",
+          "sound": "WIND",
+          "grade": "KEEP",
+          "transition": "NONE"
+        }
+      ]
+    }
+  ]
+}
