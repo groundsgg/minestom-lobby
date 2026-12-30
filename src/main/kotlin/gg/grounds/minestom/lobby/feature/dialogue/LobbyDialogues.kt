@@ -220,8 +220,7 @@ internal class LobbyDialogues(
     // Only successful terminal nodes are public exits. Intermediate choices may loop or
     // change with the dialogue without changing the cinematic contract.
     fun cinematicOutcomes(id: String): Set<String>? {
-        if (metadataContract != null || bindings.singleOrNull { it.dialogue == id } == null)
-            return null
+        if (metadataContract != null || cinematicBinding(id) == null) return null
         val graph = contents[id]?.definition ?: return null
         val exits =
             graph.nodes
@@ -232,6 +231,17 @@ internal class LobbyDialogues(
         if (first is DialogueDefinition.Message && first.choices.isEmpty() && first.next in exits)
             return emptySet()
         return exits
+    }
+
+    // The operator verifies every authored graph against the same primary NPC providers.
+    // Secondary entries borrow that binding only for cinematic playback. They never become
+    // additional right-click registrations or receive their own permissions.
+    private fun cinematicBinding(id: String): LobbyDialogueBinding? {
+        if (authoredContract == null) return bindings.singleOrNull { it.dialogue == id }
+        if (id !in authoredEntries) return null
+        return bindings.singleOrNull()?.takeIf {
+            registrations[it.dialogue]?.contract == authoredContract
+        }
     }
 
     fun beginCinematic(
@@ -249,19 +259,20 @@ internal class LobbyDialogues(
                     !sessions.supersedePrevious(player)
             )
                 return@coordinateStart null
-            begin(player, bindings.single { it.dialogue == id }, presentation).ticket
+            begin(player, requireNotNull(cinematicBinding(id)), presentation, id).ticket
         }
 
     private fun begin(
         player: Player,
         binding: LobbyDialogueBinding,
         cinematic: CinematicPresentation?,
+        dialogue: String = binding.dialogue,
     ): Start {
-        val dialogue = binding.dialogue
+        val registration = registrations.getValue(binding.dialogue)
         val validated = contents.getValue(dialogue)
         return sessions.admit(
             player,
-            binding,
+            if (dialogue == binding.dialogue) binding else binding.copy(dialogue = dialogue),
             validated.definition.locales.defaultTag,
             locales::initialize,
         ) { session ->
@@ -273,7 +284,7 @@ internal class LobbyDialogues(
                 DialogueServices(
                     generation,
                     emptyMap(),
-                    registrations.getValue(dialogue).bindActions { hostActions.bind(session, it) },
+                    registration.bindActions { hostActions.bind(session, it) },
                     null,
                     if (cinematic == null) resolver
                     else
@@ -282,7 +293,7 @@ internal class LobbyDialogues(
                                 it.copy(plain = hudText(it.plain))
                             }
                         },
-                    registrations.getValue(dialogue).capabilities,
+                    registration.capabilities,
                 )
             val speechListener =
                 if (
