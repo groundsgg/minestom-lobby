@@ -18,9 +18,12 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.CommandManager
 import net.minestom.server.coordinate.Pos
+import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
+import net.minestom.server.event.EventDispatcher
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.player.*
+import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket
 import net.minestom.server.network.packet.server.SendablePacket
 import net.minestom.server.network.packet.server.common.PostEffectsPacket
 import net.minestom.server.network.packet.server.play.*
@@ -160,6 +163,56 @@ class MarketRuntimeTest {
             Component.empty(),
             client.packets.filterIsInstance<ActionBarPacket>().last().text(),
         )
+    }
+
+    @Test
+    fun wheelRoutesSlotChangesThroughTheNativeHostOnlyWhileChoosing() {
+        val (player, client) = join("Wheel")
+        val original = player.gameMode
+        val slot = player.heldSlot
+        runtime.confirmPack(player, DialoguePackReadiness.State(1, true, pin))
+        commands.execute(player, "market")
+        fun frame(i: Int) {
+            now = i * 100000000L
+            node.call(PlayerTickEvent(player))
+            drainDialogue()
+        }
+        fun infoMode() =
+            client.packets
+                .filterIsInstance<PlayerInfoUpdatePacket>()
+                .flatMap { it.entries }
+                .last { it.uuid == player.uuid }
+                .gameMode
+        fun label() =
+            PlainTextComponentSerializer.plainText()
+                .serialize(client.packets.filterIsInstance<ActionBarPacket>().last().text())
+        fun scroll(index: Int) {
+            val packet = PlayerPacketEvent(player, ClientHeldItemChangePacket(index.toShort()))
+            EventDispatcher.call(packet)
+            assertTrue(packet.isCancelled)
+            node.call(packet)
+            drainDialogue()
+        }
+        for (i in 0..65) frame(i)
+        assertEquals(GameMode.SPECTATOR, infoMode())
+        val camera = client.cameras.last()
+        for (i in 66..72) frame(i)
+        assertEquals(GameMode.ADVENTURE, infoMode())
+        assertEquals(original, player.gameMode)
+        player.inputs().refresh(false, false, false, false, true, false, false)
+        node.call(PlayerInputEvent(player, false, false, false, false, false, false, false))
+        drainDialogue()
+        val before = label()
+        scroll((slot + 8) % 9)
+        assertNotEquals(before, label())
+        scroll(slot.toInt())
+        assertEquals(before, label())
+        assertEquals(slot, player.heldSlot)
+        assertEquals(camera, client.cameras.last())
+        commands.execute(player, "market skip")
+        drainDialogue()
+        assertEquals(original, infoMode())
+        assertEquals(player.entityId, client.cameras.last())
     }
 
     @Test

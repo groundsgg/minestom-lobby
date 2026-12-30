@@ -19,7 +19,8 @@ question. The lobby accepts the guard model and the gate and footstep sound even
 - Each participant runs `/market join` in the same lobby instance. A participant runs
   `/market start` to start the waiting group together.
 - Use `/market pause` and `/market resume` to control the shared clock.
-- Use your left and right movement keys to select an answer and jump to confirm.
+- Use the mouse wheel or your left and right movement keys to select an answer.
+  Jump to confirm.
   While text is appearing, jump once to reveal the line and again to confirm.
   Each viewer chooses independently. The locked camera stays in place.
   You can also use `/market gate` or `/market square`.

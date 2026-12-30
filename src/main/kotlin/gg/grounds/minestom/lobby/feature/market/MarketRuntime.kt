@@ -14,9 +14,11 @@ import net.minestom.server.command.builder.Command
 import net.minestom.server.command.builder.arguments.ArgumentType
 import net.minestom.server.entity.Player
 import net.minestom.server.event.Event
+import net.minestom.server.event.EventListener
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.player.*
 import net.minestom.server.instance.Instance
+import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket
 import org.slf4j.LoggerFactory
 
 /**
@@ -73,6 +75,23 @@ internal class MarketRuntime(
         node.addListener(PlayerMoveEvent::class.java) { event ->
             synchronized(cameraLock) { if (event.player in active) event.isCancelled = true }
         }
+        // The native dialogue host cancels slot packets to protect the player's inventory.
+        node.addListener(
+            EventListener.builder(PlayerPacketEvent::class.java)
+                .ignoreCancelled(false)
+                .handler { event ->
+                    val packet = event.packet
+                    if (packet is ClientHeldItemChangePacket)
+                        synchronized(cameraLock) {
+                            active[event.player]
+                                ?.viewers
+                                ?.get(event.player)
+                                ?.dialogue
+                                ?.scroll(packet.slot.toInt())
+                        }
+                }
+                .build()
+        )
         node.addListener(PlayerInputEvent::class.java) {
             if (it.hasPressedShiftKey()) leave(it.player)
             else

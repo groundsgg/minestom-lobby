@@ -31,6 +31,10 @@ internal class MarketDialogue(
         current?.answer(id)
     }
 
+    fun scroll(slot: Int) {
+        current?.scroll(slot)
+    }
+
     fun input(event: PlayerInputEvent) {
         val active = current ?: return
         when {

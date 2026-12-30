@@ -23,6 +23,7 @@ class CinematicPackTest(unittest.TestCase):
                 {"type": "bitmap", "file": "dialogue:font/panel.png", "ascent": 94},
                 {"type": "space", "advances": {" ": 3}},
             ]}).encode(),
+            FONT + "mask.json": b'{"providers":[]}',
             FONT + "spacing.json": b'{"providers":[]}',
             self.texture: b"texture",
         }

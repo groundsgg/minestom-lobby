@@ -12,6 +12,7 @@ import gg.grounds.dialogue.core.validation.*
 import gg.grounds.dialogue.minestom.*
 import gg.grounds.dialogue.minestom.channel.LocalOutputChannels
 import gg.grounds.dialogue.minestom.input.InputProfile
+import gg.grounds.dialogue.minestom.input.SlotCursor
 import gg.grounds.dialogue.presentation.UiLabelSource
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
@@ -23,7 +24,9 @@ import java.util.concurrent.CompletableFuture
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
+import net.minestom.server.network.packet.server.play.PlayerInfoUpdatePacket
 
 /**
  * One native dialogue host per scene. The camera owns post effects and the timeline owns expiry.
@@ -87,14 +90,48 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
         return if (part.children().isEmpty()) part else part.children(part.children().map(::lower))
     }
 
-    inner class Line(player: Player, private val prompt: DialoguePrompt, speaker: LobbyMessage) :
-        DialoguePanel {
+    inner class Line(
+        private val player: Player,
+        private val prompt: DialoguePrompt,
+        speaker: LobbyMessage,
+    ) : DialoguePanel {
         private val answer = CompletableFuture<String>()
         private val ticket: MinestomDialogueStart
         private val started: CompletableFuture<DialogueStartResult>
         private var impulse = 0L
         private var closed = false
         private var delivered = false
+        private var wheelEnabled = false
+        private val cursor = SlotCursor(player.heldSlot.toInt(), 0)
+
+        fun scroll(slot: Int) {
+            if (!wheelEnabled || closed || slot !in 0..8) return
+            val direction = cursor.scroll(slot)
+            if (direction != 0) move(direction)
+        }
+
+        // Java 26.4.1 routes the wheel via the local player-info entry. Keep the spectator
+        // HUD, camera, abilities and authoritative game mode untouched during selection.
+        private fun wheelMode(mode: GameMode) {
+            if (!player.isOnline) return
+            player.sendPacket(
+                PlayerInfoUpdatePacket(
+                    PlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE,
+                    PlayerInfoUpdatePacket.Entry(
+                        player.uuid,
+                        player.username,
+                        emptyList(),
+                        false,
+                        0,
+                        mode,
+                        null,
+                        null,
+                        0,
+                        false,
+                    ),
+                )
+            )
+        }
 
         init {
             val locale = SidebarLocale.localeOf(player)
@@ -179,11 +216,25 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
                             "hud",
                             Duration.ofMillis(35),
                             false,
-                            mapOf("typingSound" to "true", "choiceSounds" to "true"),
+                            mapOf(
+                                "typingSound" to "true",
+                                "choiceSounds" to "true",
+                                "hideHud" to prompt.choices.isNotEmpty().toString(),
+                            ),
                         ),
                         emptyMap(),
                         null,
-                        InputProfile.defaults(),
+                        // The SDK retains slot protection and restoration. Only one producer
+                        // may allocate impulse IDs for movement, jump and wheel selection.
+                        InputProfile.defaults().let {
+                            InputProfile(
+                                it.open,
+                                it.confirm,
+                                it.primaryConfirm,
+                                false,
+                                it.quietPeriod,
+                            )
+                        },
                         0,
                     )
                 )
@@ -258,6 +309,16 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
                 if (prompt.choices.isNotEmpty()) prompt.cancel()
                 return
             }
+            if (
+                !wheelEnabled &&
+                    result is DialogueStartResult.Started &&
+                    ticket.status().effectiveSurface == "hud" &&
+                    prompt.choices.isNotEmpty() &&
+                    !answer.isDone
+            ) {
+                wheelMode(GameMode.ADVENTURE)
+                wheelEnabled = true
+            }
             answer.getNow(null)?.let {
                 delivered = true
                 prompt.answer(it)
@@ -267,8 +328,14 @@ internal class CinematicDialogues(private val hotbarFont: Boolean) : AutoCloseab
         override fun move(head: Vec3?) {}
 
         override fun close() {
+            if (closed) return
             closed = true
-            ticket.cancel(DialogueEndReason.CANCELLED)
+            try {
+                ticket.cancel(DialogueEndReason.CANCELLED)
+            } finally {
+                // Playback restores the real mode after closing its last dialogue panel.
+                if (wheelEnabled) wheelMode(GameMode.SPECTATOR)
+            }
         }
     }
 

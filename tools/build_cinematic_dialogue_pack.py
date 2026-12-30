@@ -16,8 +16,9 @@ def build(base: Path, lobby: Path, output: Path) -> None:
     with ZipFile(lobby) as jar, ZipFile(base) as original:
         manifest = json.loads(jar.read(ROOT + "manifest.json"))
         entries = {}
+        required = {FONT + name for name in ("hud_below_10_3.json", "spacing.json", "mask.json")}
         for path, digest in manifest["files"].items():
-            if not (path.startswith(FONT + "hud_") or path == FONT + "spacing.json"):
+            if not (path.startswith(FONT + "hud_") or path in required):
                 continue
             data = jar.read(ROOT + path)
             if hashlib.sha256(data).hexdigest() != digest:
@@ -37,7 +38,7 @@ def build(base: Path, lobby: Path, output: Path) -> None:
                 alias = path.replace(FONT, "assets/grounds/font/cinematic/")
                 entries[alias] = json.dumps(font, separators=(",", ":")).encode()
 
-        if FONT + "hud_below_10_3.json" not in entries or FONT + "spacing.json" not in entries:
+        if not required.issubset(entries):
             raise ValueError("Missing native HUD fonts")
         with ZipFile(output, "x", ZIP_DEFLATED) as result:
             for item in original.infolist():
