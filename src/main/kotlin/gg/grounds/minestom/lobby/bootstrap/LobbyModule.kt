@@ -13,6 +13,7 @@ import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
+import gg.grounds.minestom.lobby.feature.market.MarketRuntime
 import gg.grounds.minestom.lobby.feature.spawn.LobbyEvents
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.*
@@ -58,6 +59,7 @@ internal class LobbyModule(
     private var sceneHost: LobbySceneHost? = null
     private var world: LobbyMap? = null
     private var lodPilot: AutoCloseable? = null
+    private var market: MarketRuntime? = null
     private var pinWatcher: LobbyPinWatcher? = null
     private var developmentSetup: LobbyDevelopmentSetup? = null
 
@@ -195,8 +197,20 @@ internal class LobbyModule(
                 LobbyIntro.load(loaded.root, instanceContainer, spawn, loaded.source)
             else null
         intro = arrival
+        val preview =
+            MarketRuntime.load(
+                loaded.root,
+                instanceContainer,
+                configuration.cinematicPackPin,
+                arrival,
+            ) { player ->
+                ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
+                    true
+            }
+        market = preview
         val command =
             SpawnCommand(spawn) { player ->
+                preview?.leave(player)
                 arrival?.stop(player)
                 restoreDemo(player)
             }
@@ -204,7 +218,7 @@ internal class LobbyModule(
         spawnCommand = command
 
         val node = ctx.eventNode("grounds-lobby")
-        arrival?.register(node, MinecraftServer.getCommandManager())
+        arrival?.register(node, MinecraftServer.getCommandManager()) { preview?.stopPlayback(it) }
         preparedDialogue?.let { dialogue ->
             DialoguePackReadiness(dialogue::confirmPack).register(node)
         }
@@ -229,6 +243,7 @@ internal class LobbyModule(
         setup.registerDemo(node)
         if (host == null) LobbyEvents.register(node, instanceContainer, spawn)
         else LobbyEvents.register(node, instanceContainer, spawn, host.ready) { host.isClosed }
+        preview?.register(node, MinecraftServer.getCommandManager())
         setup.registerPackOffer(node) { player, id -> arrival?.expectPack(player, id) }
         MinecraftServer.getGlobalEventHandler().addChild(node)
         eventNode = node
@@ -255,6 +270,8 @@ internal class LobbyModule(
     }
 
     override fun stop() {
+        market?.close()
+        market = null
         val watcher = pinWatcher
         pinWatcher = null
         runCatching { watcher?.close() }

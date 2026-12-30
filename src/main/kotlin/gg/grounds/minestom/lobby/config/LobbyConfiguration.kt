@@ -33,6 +33,7 @@ private constructor(private val environment: Map<String, String>, npcContentProp
             environment["MAPS_ENVIRONMENT"] ?: "stage",
             environment["MAPS_CACHE_DIR"] ?: "/tmp/grounds-maps",
         )
+    val cinematicPackPin = environment["GROUNDS_CINEMATIC_PACK_SHA256"]
     val pinWatcher = LobbyPinWatcherSettings(environment["NATS_URL"])
     val dialogueDistribution =
         LobbyDialogueDistributionSelection(

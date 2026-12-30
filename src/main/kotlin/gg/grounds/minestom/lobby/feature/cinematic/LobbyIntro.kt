@@ -58,7 +58,11 @@ internal class LobbyIntro(
         state.pending.add(id)
     }
 
-    fun register(node: EventNode<Event>, commands: CommandManager) {
+    fun register(
+        node: EventNode<Event>,
+        commands: CommandManager,
+        beforeStart: (Player) -> Unit = {},
+    ) {
         commands.register(command)
         manager = commands
         node.addListener(PlayerSpawnEvent::class.java) { event ->
@@ -87,7 +91,7 @@ internal class LobbyIntro(
                 }
             }
         }
-        node.addListener(PlayerTickEvent::class.java) { tick(it.player) }
+        node.addListener(PlayerTickEvent::class.java) { tick(it.player, beforeStart) }
         node.addListener(PlayerInputEvent::class.java) {
             if (it.hasPressedShiftKey()) stop(it.player)
         }
@@ -114,7 +118,7 @@ internal class LobbyIntro(
     }
 
     @Synchronized
-    private fun play(player: Player) {
+    private fun play(player: Player, beforeStart: (Player) -> Unit) {
         if (closed || player.instance !== world || !player.isOnline || player in sessions) return
         if (player.position.distance(spawn) > 6.0) {
             LobbyMessages.text.send(player, LobbyMessage.INTRO_RANGE)
@@ -132,12 +136,14 @@ internal class LobbyIntro(
 
                 override fun close() {}
             }
-        sessions[player] = Playback.sequence(plan, Vec.ZERO, player, terrain)
+        val playback = Playback.sequence(plan, Vec.ZERO, player, terrain)
+        beforeStart(player)
+        sessions[player] = playback
         player.sendActionBar(LobbyMessages.text.render(LobbyMessage.INTRO_HINT, player))
     }
 
     @Synchronized
-    private fun tick(player: Player) {
+    private fun tick(player: Player, beforeStart: (Player) -> Unit) {
         val state = readiness[player]
         if (
             state != null &&
@@ -147,7 +153,7 @@ internal class LobbyIntro(
                 state.failed.isEmpty()
         ) {
             state.requested = false
-            play(player)
+            play(player, beforeStart)
         }
         val playback = sessions[player] ?: return
         try {
