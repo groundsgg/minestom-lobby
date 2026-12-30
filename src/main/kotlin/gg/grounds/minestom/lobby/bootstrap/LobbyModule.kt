@@ -3,6 +3,7 @@ package gg.grounds.minestom.lobby.bootstrap
 import gg.grounds.GameServerRetirement
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.LobbyDevelopmentSetup
+import gg.grounds.minestom.lobby.feature.cinematic.CinematicRuntime
 import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogueAdmission
@@ -13,7 +14,6 @@ import gg.grounds.minestom.lobby.feature.guide.LobbyGuideContent
 import gg.grounds.minestom.lobby.feature.guide.guideSceneRenderers
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodPilot
 import gg.grounds.minestom.lobby.feature.lod.LobbyLodServing
-import gg.grounds.minestom.lobby.feature.market.MarketRuntime
 import gg.grounds.minestom.lobby.feature.spawn.LobbyEvents
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.*
@@ -59,7 +59,7 @@ internal class LobbyModule(
     private var sceneHost: LobbySceneHost? = null
     private var world: LobbyMap? = null
     private var lodPilot: AutoCloseable? = null
-    private var market: MarketRuntime? = null
+    private var cinematics: CinematicRuntime? = null
     private var pinWatcher: LobbyPinWatcher? = null
     private var developmentSetup: LobbyDevelopmentSetup? = null
 
@@ -198,7 +198,7 @@ internal class LobbyModule(
             else null
         intro = arrival
         val preview =
-            MarketRuntime.load(
+            CinematicRuntime.load(
                 loaded.root,
                 instanceContainer,
                 configuration.cinematicPackPin,
@@ -208,7 +208,7 @@ internal class LobbyModule(
                 ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
                     true
             }
-        market = preview
+        cinematics = preview
         val command =
             SpawnCommand(spawn) { player ->
                 preview?.leave(player)
@@ -271,8 +271,8 @@ internal class LobbyModule(
     }
 
     override fun stop() {
-        market?.close()
-        market = null
+        cinematics?.close()
+        cinematics = null
         val watcher = pinWatcher
         pinWatcher = null
         runCatching { watcher?.close() }

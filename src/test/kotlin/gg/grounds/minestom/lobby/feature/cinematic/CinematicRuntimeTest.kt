@@ -1,11 +1,10 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneDocument
 import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.scene.Cinematic
 import gg.grounds.cinematic.scene.Shot
-import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import java.net.SocketAddress
@@ -31,20 +30,31 @@ import net.minestom.server.network.player.GameProfile
 import net.minestom.server.network.player.PlayerConnection
 import org.junit.jupiter.api.BeforeAll
 
-class MarketRuntimeTest {
+class CinematicRuntimeTest {
     private val world = MinecraftServer.getInstanceManager().createInstanceContainer()
     private val commands = CommandManager()
     private val node = EventNode.all("market-test")
     private val root = Path.of("src/test/resources")
     private val document = SceneStore(root.resolve("cinematics/scenes")).load("market").document!!
-    private val scene = MarketScene(document, hotbarFont = true)
+    private val scene = CinematicScene(document)
+    private val harbor =
+        CinematicScene(SceneStore(root.resolve("cinematics/scenes")).load("harbor").document!!)
     private var now = 0L
     private val pin = gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues.assets.pin
     private val spawn = Pos(36.5, 65.0, 30.0)
     private val introPlan = Cinematic(listOf(Shot("market"))).compile(document.paths::getValue)
     private val intro = LobbyIntro(world, spawn, introPlan) { now }
     private val runtime =
-        MarketRuntime(scene, world, pin, { it.username != "Guest" }, intro) { now }
+        CinematicRuntime(
+            mapOf(scene.id to scene, harbor.id to harbor),
+            world,
+            pin,
+            { it.username != "Guest" },
+            intro,
+            true,
+        ) {
+            now
+        }
 
     private class Connection : PlayerConnection() {
         val packets = mutableListOf<SendablePacket>()
@@ -280,8 +290,8 @@ class MarketRuntimeTest {
         val (a, first) = join("First")
         val (b, second) = join("Second")
         runtime.confirmPack(a, DialoguePackReadiness.State(1, true, pin))
-        val gate = scene.open(a, true)
-        val square = scene.open(b, false)
+        val gate = scene.open(a, true, runtime.dialogues)
+        val square = scene.open(b, false, runtime.dialogues)
         for ((viewer, offset) in listOf(gate to 0L, square to 1000000000L)) {
             val playback = viewer.playback
             playback.start(offset)
@@ -389,15 +399,88 @@ class MarketRuntimeTest {
     }
 
     @Test
+    fun unrelatedSceneHasIndependentQueueAndAuthoredBranches() {
+        val (a, first) = join("Pier")
+        val (b, second) = join("Beacon")
+        val (c, third) = join("Waiting")
+        val (guest, other) = join("Guest")
+        commands.execute(guest, "cineplay harbor")
+        commands.execute(c, "market join")
+        commands.execute(a, "cineplay harbor join")
+        commands.execute(b, "cineplay harbor join")
+        commands.execute(a, "cineplay harbor start")
+        fun frame(t: Int) {
+            now = t * 100000000L
+            for (player in listOf(a, b, c, guest)) node.call(PlayerTickEvent(player))
+            drainDialogue()
+        }
+        for (i in 0..12) frame(i)
+        assertTrue(other.cameras.isEmpty())
+        assertTrue(third.cameras.isEmpty())
+        assertEquals(1, first.cameras.size)
+        assertEquals(1, second.cameras.size)
+        commands.execute(a, "market skip")
+        assertEquals(1, first.cameras.size)
+        commands.execute(a, "cineplay harbor answer pier")
+        commands.execute(b, "cineplay harbor answer beacon")
+        drainDialogue()
+        for (i in 13..80) frame(i)
+        assertEquals(a.entityId, first.cameras.last())
+        assertEquals(b.entityId, second.cameras.last())
+        assertTrue(first.packets.any { it is SoundEffectPacket })
+        assertFalse(second.packets.any { it is SoundEffectPacket })
+        commands.execute(c, "market start")
+        frame(81)
+        assertEquals(1, third.cameras.size)
+    }
+
+    @Test
+    fun catalogueDoesNotRequireMarketAndRejectsBrokenSiblings() {
+        val directory = java.nio.file.Files.createTempDirectory("cine-catalogue")
+        val files = java.nio.file.Files.createDirectories(directory.resolve("cinematics/scenes"))
+        try {
+            val text = java.nio.file.Files.readString(root.resolve("cinematics/scenes/harbor.json"))
+            java.nio.file.Files.writeString(files.resolve("harbor.json"), text)
+            java.nio.file.Files.writeString(
+                files.resolve("broken.json"),
+                text
+                    .replace("harbor", "broken")
+                    .replace("minecraft:block.bell.use", "minecraft:missing"),
+            )
+            val local = CommandManager()
+            assertNotNull(CinematicRuntime.load(directory, world, null) { true }).use { host ->
+                val events = EventNode.all("catalogue")
+                host.register(events, local)
+                assertNull(local.getCommand("market"))
+                assertNotNull(local.getCommand("cineplay"))
+                val (player, client) = join("Visitor")
+                local.execute(player, "cineplay broken")
+                local.execute(player, "cineplay ../market")
+                events.call(PlayerTickEvent(player))
+                assertTrue(client.cameras.isEmpty())
+                local.execute(player, "cineplay harbor")
+                events.call(PlayerTickEvent(player))
+                host.leave(player)
+                assertTrue(client.cameras.isNotEmpty())
+            }
+            assertNull(local.getCommand("cineplay"))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun missingFallbackFailsBeforeAttachingCamera() {
         val (player, connection) = join("Viewer")
         val unsupported =
-            MarketScene(
+            CinematicScene(
                 SceneDocument.fromJson(document.toJson().replace("demo:sparks", "demo:missing"))
             )
-        assertFailsWith<IllegalArgumentException> { unsupported.open(player, false) }
+        assertFailsWith<IllegalArgumentException> {
+            unsupported.open(player, false, runtime.dialogues)
+        }
         assertTrue(connection.cameras.isEmpty())
-        unsupported.open(player, true).playback.close()
+        unsupported.open(player, true, runtime.dialogues).playback.close()
     }
 
     @Test
@@ -418,8 +501,8 @@ class MarketRuntimeTest {
 
     @Test
     fun onlyMapSuppliedSceneActivatesCommand() {
-        assertNull(MarketRuntime.load(root.resolve("absent"), world, null) { true })
-        assertNotNull(MarketRuntime.load(root, world, null) { true })
+        assertNull(CinematicRuntime.load(root.resolve("absent"), world, null) { true })
+        assertNotNull(CinematicRuntime.load(root, world, null) { true })
     }
 
     companion object {

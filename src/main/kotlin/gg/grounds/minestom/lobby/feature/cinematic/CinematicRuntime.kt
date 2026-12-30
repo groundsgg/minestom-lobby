@@ -1,13 +1,15 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.minestom.playback.PlaybackGroup
 import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.validation.SceneError
-import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
+import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import net.minestom.server.command.CommandManager
 import net.minestom.server.command.builder.Command
@@ -24,51 +26,80 @@ import org.slf4j.LoggerFactory
 /**
  * Only editors in this world can opt into a preview. Each group has one clock and private choices.
  */
-internal class MarketRuntime(
-    private val scene: MarketScene,
+internal class CinematicRuntime(
+    private val scenes: Map<String, CinematicScene>,
     private val world: Instance,
     private val packPin: String?,
     private val allowed: (Player) -> Boolean,
     private val intro: LobbyIntro? = null,
+    hotbarFont: Boolean = false,
     private val now: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     // Both directions of a camera handoff must use the same monitor. LobbyIntro synchronizes
     // on itself, including when a late pack confirmation enables its pending first spawn.
     private val cameraLock: Any = intro ?: this
-    private val queue = linkedSetOf<Player>()
+    private val queue = linkedMapOf<Player, String>()
+    private val host = lazy { CinematicDialogues(hotbarFont) }
+    internal val dialogues by host
     private val packed = mutableSetOf<Player>()
 
-    private class Run(val viewers: MutableMap<Player, MarketScene.Viewer>) {
+    private class Run(val sceneId: String, val viewers: MutableMap<Player, CinematicScene.Viewer>) {
         val group = PlaybackGroup(viewers.values.map { it.playback })
     }
 
     private val active = mutableMapOf<Player, Run>()
     private var manager: CommandManager? = null
-    private val command =
+    private val previewCommand =
+        Command("cineplay").apply {
+            setCondition { sender, _ -> sender is Player && allowed(sender) }
+            val scene = ArgumentType.Word("scene").from(*scenes.keys.toTypedArray())
+            val action =
+                ArgumentType.Word("action").from("solo", "join", "start", "pause", "resume", "skip")
+            val answer = ArgumentType.Word("choiceId")
+            addSyntax(
+                { sender, ctx -> if (sender is Player) handle(sender, ctx.get(scene), "solo") },
+                scene,
+            )
+            addSyntax(
+                { sender, ctx ->
+                    if (sender is Player) handle(sender, ctx.get(scene), ctx.get(action))
+                },
+                scene,
+                action,
+            )
+            addSyntax(
+                { sender, ctx ->
+                    if (sender is Player) handle(sender, ctx.get(scene), "answer", ctx.get(answer))
+                },
+                scene,
+                ArgumentType.Literal("answer"),
+                answer,
+            )
+        }
+
+    private val marketCommand =
         Command("market").apply {
             setCondition { sender, _ -> sender is Player && allowed(sender) }
-            setDefaultExecutor { sender, _ -> if (sender is Player) handle(sender, "solo") }
-            val action =
-                ArgumentType.Word("action")
-                    .from(
-                        "solo",
-                        "join",
-                        "start",
-                        "pause",
-                        "resume",
-                        "skip",
-                        "gate",
-                        "square",
-                        "help",
-                    )
+            setDefaultExecutor { sender, _ ->
+                if (sender is Player) handle(sender, "market", "solo")
+            }
+            val action = ArgumentType.Word("action")
             addSyntax(
-                { sender, context -> if (sender is Player) handle(sender, context.get(action)) },
+                { sender, ctx ->
+                    if (sender is Player) {
+                        val value = ctx.get(action)
+                        if (value in setOf("gate", "square"))
+                            handle(sender, "market", "answer", value)
+                        else handle(sender, "market", value)
+                    }
+                },
                 action,
             )
         }
 
     fun register(node: EventNode<Event>, commands: CommandManager) {
-        commands.register(command)
+        commands.register(previewCommand)
+        if ("market" in scenes) commands.register(marketCommand)
         manager = commands
         if (packPin != null) DialoguePackReadiness(::confirmPack).register(node)
         node.addListener(PlayerTickEvent::class.java) { tick(it.player) }
@@ -111,10 +142,7 @@ internal class MarketRuntime(
     internal fun confirmPack(player: Player, state: DialoguePackReadiness.State): Unit =
         synchronized(cameraLock) {
             if (manager == null) return
-            scene.dialogues.confirmPack(
-                player,
-                state.copy(ready = state.ready && state.pin == packPin),
-            )
+            dialogues.confirmPack(player, state.copy(ready = state.ready && state.pin == packPin))
             if (state.ready && state.pin == packPin) packed.add(player)
             else if (packed.remove(player) && active[player]?.viewers?.get(player)?.packed == true)
                 leave(player)
@@ -123,38 +151,46 @@ internal class MarketRuntime(
     private fun eligible(player: Player) =
         player.isOnline && player.instance === world && allowed(player)
 
-    private fun handle(player: Player, action: String): Unit =
+    private fun handle(
+        player: Player,
+        sceneId: String,
+        action: String,
+        answer: String? = null,
+    ): Unit =
         synchronized(cameraLock) {
             if (manager == null || !eligible(player)) return
+            val scene = scenes[sceneId] ?: return
             val run = active[player]
+            if (run != null && run.sceneId != sceneId) return
             when {
-                action == "skip" -> leave(player)
+                action == "skip" && (run != null || queue[player] == sceneId) -> leave(player)
                 action == "solo" && run == null -> {
                     queue.remove(player)
-                    start(listOf(player))
+                    start(scene, listOf(player))
                 }
                 action == "join" && run == null -> {
-                    queue.add(player)
-                    LobbyMessages.text.send(player, LobbyMessage.MARKET_JOIN)
+                    queue[player] = sceneId
+                    LobbyMessages.text.send(player, LobbyMessage.CINEMATIC_JOIN, "scene" to sceneId)
                 }
-                action == "start" && player in queue -> {
-                    val members = queue.filter(::eligible)
-                    queue.clear()
-                    start(members)
+                action == "start" && queue[player] == sceneId -> {
+                    val members = queue.filterValues { it == sceneId }.keys
+                    queue.keys.removeAll(members)
+                    start(scene, members.filter(::eligible))
                 }
                 run != null && action == "pause" -> run.group.pause()
                 run != null && action == "resume" -> run.group.resume()
-                run != null && action in setOf("gate", "square") ->
-                    run.viewers.getValue(player).dialogue.answer(action)
-                else -> LobbyMessages.text.send(player, LobbyMessage.MARKET_HELP)
+                run != null && action == "answer" && answer != null ->
+                    run.viewers.getValue(player).dialogue.answer(answer)
+                else ->
+                    LobbyMessages.text.send(player, LobbyMessage.CINEMATIC_HELP, "scene" to sceneId)
             }
         }
 
-    private fun start(players: List<Player>) {
-        val viewers = linkedMapOf<Player, MarketScene.Viewer>()
+    private fun start(scene: CinematicScene, players: List<Player>) {
+        val viewers = linkedMapOf<Player, CinematicScene.Viewer>()
         try {
-            for (p in players) viewers[p] = scene.open(p, p in packed)
-            val run = Run(viewers)
+            for (p in players) viewers[p] = scene.open(p, p in packed, dialogues)
+            val run = Run(scene.id, viewers)
             for (p in players) {
                 intro?.stop(p)
                 active[p] = run
@@ -162,11 +198,12 @@ internal class MarketRuntime(
         } catch (failure: Exception) {
             viewers.values.forEach { it.playback.close() }
             logger.warn(
-                "Market preview setup failed (viewerCount={}, reason={})",
+                "Cinematic preview setup failed (sceneId={}, viewerCount={}, reason={})",
+                scene.id,
                 players.size,
                 failure.javaClass.simpleName,
             )
-            players.forEach { LobbyMessages.text.send(it, LobbyMessage.MARKET_FAILED) }
+            players.forEach { LobbyMessages.text.send(it, LobbyMessage.CINEMATIC_FAILED) }
         }
     }
 
@@ -185,7 +222,7 @@ internal class MarketRuntime(
                 viewer.playback.skip()
             } catch (failure: Exception) {
                 logger.warn(
-                    "Market viewer cleanup failed (playerId={}, reason={})",
+                    "Cinematic viewer cleanup failed (playerId={}, reason={})",
                     player.uuid,
                     failure.javaClass.simpleName,
                 )
@@ -203,7 +240,7 @@ internal class MarketRuntime(
                 run.viewers.values.forEach { it.dialogue.tick() }
             } catch (failure: Exception) {
                 logger.warn(
-                    "Market playback failed (viewerCount={}, reason={})",
+                    "Cinematic playback failed (viewerCount={}, reason={})",
                     run.viewers.size,
                     failure.javaClass.simpleName,
                 )
@@ -212,23 +249,24 @@ internal class MarketRuntime(
                     val result = state.playback.result ?: continue
                     leave(viewer)
                     if (result == Result.FAILED && viewer.isOnline)
-                        LobbyMessages.text.send(viewer, LobbyMessage.MARKET_FAILED)
+                        LobbyMessages.text.send(viewer, LobbyMessage.CINEMATIC_FAILED)
                 }
             }
         }
 
     override fun close(): Unit =
         synchronized(cameraLock) {
-            manager?.unregister(command)
+            manager?.unregister(previewCommand)
+            if ("market" in scenes) manager?.unregister(marketCommand)
             manager = null
             queue.clear()
             packed.clear()
             active.keys.toList().forEach(::leave)
-            scene.closeDialogues()
+            if (host.isInitialized()) dialogues.close()
         }
 
     companion object {
-        private val logger = LoggerFactory.getLogger(MarketRuntime::class.java)
+        private val logger = LoggerFactory.getLogger(CinematicRuntime::class.java)
 
         fun load(
             root: Path,
@@ -237,24 +275,37 @@ internal class MarketRuntime(
             intro: LobbyIntro? = null,
             hotbarFont: Boolean = false,
             allowed: (Player) -> Boolean,
-        ): MarketRuntime? {
-            val result = SceneStore(root.resolve("cinematics/scenes")).load("market")
-            if (result.problem?.code == SceneError.NOT_FOUND) return null
-            return try {
-                MarketRuntime(
-                    MarketScene(requireNotNull(result.document), hotbarFont),
-                    world,
-                    packPin,
-                    allowed,
-                    intro,
-                )
-            } catch (failure: IllegalArgumentException) {
-                logger.warn(
-                    "Market preview disabled (sceneId=market, reason={})",
-                    result.problem?.code ?: "unsupported_binding",
-                )
-                null
+        ): CinematicRuntime? {
+            val directory = root.resolve("cinematics/scenes")
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null
+            val store = SceneStore(directory)
+            val catalogue = linkedMapOf<String, CinematicScene>()
+            Files.newDirectoryStream(directory, "*.json").use { files ->
+                for (file in files) {
+                    val id = file.fileName.toString().removeSuffix(".json")
+                    val result = store.load(id)
+                    if (result.problem?.code == SceneError.INVALID_ID) continue
+                    try {
+                        catalogue[id] = CinematicScene(requireNotNull(result.document))
+                    } catch (failure: IllegalArgumentException) {
+                        logger.warn(
+                            "Cinematic preview disabled (sceneId={}, reason={}, path={})",
+                            id,
+                            result.problem?.code ?: "unsupported_binding",
+                            result.problem?.path ?: "$",
+                        )
+                    }
+                }
             }
+            if (catalogue.isEmpty()) return null
+            return CinematicRuntime(
+                catalogue.toSortedMap(),
+                world,
+                packPin,
+                allowed,
+                intro,
+                hotbarFont,
+            )
         }
     }
 }
