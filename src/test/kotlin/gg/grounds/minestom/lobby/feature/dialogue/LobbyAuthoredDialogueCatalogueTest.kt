@@ -574,6 +574,86 @@ class LobbyAuthoredDialogueCatalogueTest {
     }
 
     @Test
+    fun `secondary conversation borrows the admitted speaker only during playback`() {
+        val prepared = prepare()
+        story(prepared)
+        val secondary = "story:second"
+        write(
+            "dialogues/b.json",
+            DialogueJsonCodec()
+                .encode(
+                    DialogueBuilder.dialogue(secondary)
+                        .node("start", Message("guide", "hello", null, emptyList(), "end"))
+                        .node("end", End("completed"))
+                        .build()
+                ),
+        )
+        val candidate = load(prepared)
+        RendererFixture().use { fixture ->
+            val selected = scene()
+            val registrations = mapOf(id to registration())
+            val owner =
+                LobbyDialogues(
+                    fixture.instance,
+                    selected.identity,
+                    selected.dialogueBindings(candidate.contract),
+                    authoredContract = candidate.contract,
+                    generation = "runtime-secondary",
+                    actualRegistrations = registrations,
+                    authoredEntries =
+                        candidate.revalidate(selected, registrations, "runtime-secondary"),
+                )
+            val player = fixture.player(net.minestom.server.coordinate.Pos.ZERO)
+            val context =
+                gg.grounds.scene.minestom.SceneActionContext(
+                    selected.identity,
+                    player,
+                    gg.grounds.scene.format.LocalId("navigator"),
+                    gg.grounds.scene.format.SceneTrigger.RIGHT_CLICK,
+                    gg.grounds.scene.format.SceneHand.MAIN,
+                    0,
+                    emptyMap(),
+                    gg.grounds.scene.minestom.SceneViewerVisualState(),
+                )
+            try {
+                assertNull(owner.cinematicOutcomes("story:absent"))
+                assertEquals(emptySet<String>(), owner.cinematicOutcomes(secondary))
+                assertTrue(
+                    owner.start(context, secondary, "guide").toCompletableFuture().join()
+                        is gg.grounds.scene.minestom.SceneActionResult.Rejected
+                )
+                val scene =
+                    gg.grounds.cinematic.asset
+                        .SceneStore(Path.of("src/test/resources/cinematics/scenes"))
+                        .load("harbor")
+                        .document!!
+                val line =
+                    gg.grounds.cinematic.dialogue.DialogueLine(
+                        0.0,
+                        null,
+                        gg.grounds.cinematic.dialogue.DialogueMode.NARRATOR,
+                        1.0,
+                        reference =
+                            gg.grounds.cinematic.dialogue.DialogueReference(secondary, emptyList()),
+                    )
+                CinematicDialogues(false, owner).use { hud ->
+                    gg.grounds.minestom.lobby.feature.cinematic
+                        .SceneDialogue(player, hud, "harbor")
+                        .track(scene.plan, listOf(line)) {}
+                        .use { track ->
+                            track.frame(0.0, 0, null)
+                            ticks(fixture)
+                            assertNotNull(owner.presentation(player)?.effectiveSurface)
+                            assertEquals(setOf(id), owner.registrations.keys)
+                        }
+                }
+            } finally {
+                drain(owner, fixture)
+            }
+        }
+    }
+
+    @Test
     fun `immediate End root releases owner so a second click can start`() {
         net.minestom.server.MinecraftServer.init()
         val prepared = prepare()
