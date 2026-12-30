@@ -214,6 +214,7 @@ internal class LobbyDialogues(
         val host: MinestomDialogueHost,
         val preferences: PresentationPreferences,
         val input: InputProfile,
+        val attachSpeech: (CinematicSpeech) -> Unit,
     )
 
     // Only successful terminal nodes are public exits. Intermediate choices may loop or
@@ -267,13 +268,20 @@ internal class LobbyDialogues(
             session.cinematic = cinematic?.preferences
             val entry = authoredEntries[dialogue]
             val texts = validated.texts
+            val resolver = entry?.resolver ?: TextResolver.catalogue(texts, session.defaultLocale)
             val services =
                 DialogueServices(
                     generation,
                     emptyMap(),
                     registrations.getValue(dialogue).bindActions { hostActions.bind(session, it) },
                     null,
-                    entry?.resolver ?: TextResolver.catalogue(texts, session.defaultLocale),
+                    if (cinematic == null) resolver
+                    else
+                        TextResolver { request ->
+                            resolver.resolve(request).thenApply {
+                                it.copy(plain = hudText(it.plain))
+                            }
+                        },
                     registrations.getValue(dialogue).capabilities,
                 )
             val speechListener =
@@ -286,6 +294,15 @@ internal class LobbyDialogues(
                 else MinestomDialogueSpeechListener.NO_OP
             val ticket =
                 try {
+                    if (cinematic != null && speechListener is MinestomDialogueRecordedSpeech)
+                        cinematic.attachSpeech(
+                            CinematicSpeech(
+                                player,
+                                generation,
+                                validated.definition,
+                                speechListener,
+                            )
+                        )
                     (cinematic?.host ?: host).begin(
                         MinestomDialogueRequest(
                             UUID.randomUUID().toString(),
@@ -381,6 +398,8 @@ internal class LobbyDialogues(
             )
     }
 
+    private fun hudText(text: String) = text.replace("’", "'").replace("‘", "'")
+
     private fun speechListener(
         session: LobbyDialogueSessions.Session,
         contentPin: gg.grounds.dialogue.core.validation.ContentPin,
@@ -391,13 +410,27 @@ internal class LobbyDialogues(
                 contentPin,
                 { sessions.speechCurrent(session) },
                 { event ->
+                    val view = event.view
+                    val content = contents.getValue(session.binding.dialogue)
+                    val node = content.definition.nodes[view.nodeId] as? DialogueDefinition.Message
+                    val original = content.texts.locales[view.localeTag]?.get(node?.text)
+                    // Pin the recording against the original catalogue bytes, even when the
+                    // HUD can only render an ASCII apostrophe.
+                    val spoken =
+                        if (
+                            session.cinematic != null &&
+                                original != null &&
+                                hudText(original) == view.text
+                        )
+                            original
+                        else view.text
                     checkNotNull(utterances)
                         .resolve(
                             session.binding.dialogue,
                             event.speakerRole,
                             event.view.nodeId,
                             event.view.localeTag,
-                            event.view.text,
+                            spoken,
                         )
                         ?.let {
                             MinestomDialogueRecording(

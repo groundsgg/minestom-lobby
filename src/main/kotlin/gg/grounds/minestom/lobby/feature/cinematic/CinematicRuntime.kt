@@ -277,6 +277,7 @@ internal class CinematicRuntime(
             intro: LobbyIntro? = null,
             hotbarFont: Boolean = false,
             dialogueOwner: LobbyDialogues? = null,
+            actors: CinematicActors = CinematicActors(),
             allowed: (Player) -> Boolean,
         ): CinematicRuntime? {
             val directory = root.resolve("cinematics/scenes")
@@ -301,7 +302,7 @@ internal class CinematicRuntime(
                             )
                             continue
                         }
-                        catalogue[id] = CinematicScene(document)
+                        catalogue[id] = CinematicScene(document, actors)
                     } catch (failure: IllegalArgumentException) {
                         logger.warn(
                             "Cinematic preview disabled (sceneId={}, reason={}, path={})",

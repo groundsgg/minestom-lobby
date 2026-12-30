@@ -1,7 +1,10 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
+import gg.grounds.cinematic.actor.*
 import gg.grounds.cinematic.asset.SceneDocument
 import gg.grounds.cinematic.asset.SceneStore
+import gg.grounds.cinematic.core.Pose
+import gg.grounds.cinematic.core.Vec3
 import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.scene.Cinematic
 import gg.grounds.cinematic.scene.Shot
@@ -11,7 +14,11 @@ import gg.grounds.dialogue.core.text.TextCatalog
 import gg.grounds.dialogue.core.validation.*
 import gg.grounds.minestom.lobby.feature.dialogue.*
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
+import gg.grounds.minestom.lobby.scene.decodeNpcModel
+import gg.grounds.minestom.lobby.scene.lobbySceneFixture
+import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.scene.format.LocalId
+import gg.grounds.scene.format.Npc
 import gg.grounds.scene.format.SceneId
 import gg.grounds.scene.minestom.SceneRuntimeIdentity
 import java.net.SocketAddress
@@ -579,6 +586,137 @@ class CinematicRuntimeTest {
             owner.closeAsync()
             drainDialogue()
         }
+    }
+
+    @Test
+    fun guideHudSpeaksOnlyOnceToTheViewerAndStopsOnSkip(
+        @org.junit.jupiter.api.io.TempDir dir: Path
+    ) {
+        val id = "grounds:lobby-guide"
+        val owner =
+            LobbyDialogues(
+                world,
+                SceneRuntimeIdentity(SceneId("test:harbor"), "test:map", 1),
+                listOf(LobbyDialogueBinding(LocalId("spawn-guide"), spawn, id, "guide")),
+                proxyPackEnabled = true,
+                locale = { "en" },
+                observeLocale = { _, _ -> AutoCloseable {} },
+            )
+        val files = java.nio.file.Files.createDirectories(dir.resolve("cinematics/scenes"))
+        val source =
+            com.google.gson.JsonParser.parseString(
+                    java.nio.file.Files.readString(root.resolve("cinematics/scenes/harbor.json"))
+                )
+                .asJsonObject
+        source.getAsJsonArray("dialogue")[0].asJsonObject.apply {
+            remove("text")
+            remove("choices")
+            addProperty("dialogueId", id)
+            add("outcomes", com.google.gson.JsonArray().apply { add("end") })
+        }
+        source.getAsJsonObject("decision").getAsJsonObject("branches").apply {
+            add("end", remove("pier"))
+            remove("beacon")
+        }
+        source.getAsJsonObject("chapters").remove("tower")
+        java.nio.file.Files.writeString(files.resolve("harbor.json"), source.toString())
+        val result = SceneStore(files).load("harbor")
+        val doc = requireNotNull(result.document) { result.problem.toString() }
+        assertNull(doc.checkDialogues(owner::cinematicOutcomes))
+        val playback =
+            CinematicRuntime(
+                mapOf("harbor" to CinematicScene(doc)),
+                world,
+                pin,
+                { true },
+                dialogueOwner = owner,
+            ) {
+                now
+            }
+        val events = EventNode.all("guide")
+        val local = CommandManager()
+        playback.register(events, local)
+        try {
+            val (a, viewer) = join("Viewer")
+            val (_, other) = join("Neighbour")
+            playback.confirmPack(a, DialoguePackReadiness.State(1, true, pin))
+            local.execute(a, "cineplay harbor")
+            fun Connection.voices() =
+                packets
+                    .filterIsInstance<SoundEffectPacket>()
+                    .map { it.soundEvent().key().asString() }
+                    .filter { it.startsWith("dialogue:guide/") }
+            for (i in 0..18) {
+                now = i * 100000000L
+                events.call(PlayerTickEvent(a))
+                drainDialogue()
+            }
+            assertEquals(listOf("dialogue:guide/language/v03/welcome"), viewer.voices())
+            assertTrue(other.voices().isEmpty())
+            local.execute(a, "cineplay harbor skip")
+            drainDialogue()
+            assertTrue(viewer.packets.any { it is StopSoundPacket })
+            assertEquals(a.entityId, viewer.cameras.last())
+        } finally {
+            playback.close()
+            owner.closeAsync()
+            drainDialogue()
+        }
+    }
+
+    @Test
+    fun mapActorsAnimatePrivateCopiesAndNeverClaimSharedCharacters() {
+        val zero = gg.grounds.scene.format.Vec3(0.0, 0.0, 0.0)
+        val npc =
+            lobbySceneFixture(GroundsAssetCatalog.catalog, zero, zero)
+                .elements
+                .filterIsInstance<Npc>()
+                .single()
+        val model =
+            decodeNpcModel(
+                """{"schemaVersion":1,"asset":"grounds:editor/guide","bounds":{"center":[0,1,0],"size":[1,2,1]},"bones":[{"id":"body","parent":null,"origin":[0,0,0],"rotation":[0,0,0]}],"parts":[{"bone":"body","model":"grounds:npc_parts/test/body","center":[0,1,0],"pivot":[0,1,0],"rotation":[0,0,0]}],"animations":{"wave":{"loop":"once","length":2,"tracks":{"body":{"position":[{"time":0,"value":[0,0,0],"interpolation":"linear"},{"time":2,"value":[0,2,0],"interpolation":"linear"}]}}}},"sounds":{}}"""
+            )
+        val actors = CinematicActors(mapOf(npc.body to model), listOf(npc))
+        val point = Vec3(36.0, 65.0, 30.0)
+        fun role(ref: String, source: ActorSource, clip: String = "wave") =
+            Actor("guide", ref, listOf(Waypoint(point)), source, listOf(ClipWindow(0.0, 1.0, clip)))
+        val template = role(npc.id.value, ActorSource.TEMPLATE)
+        val direct = role(npc.body.value, ActorSource.MODEL)
+        actors.validate(template)
+        actors.validate(direct)
+        assertFailsWith<IllegalArgumentException> {
+            actors.validate(role("missing", ActorSource.TEMPLATE))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            actors.validate(role(npc.id.value, ActorSource.WORLD))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            actors.validate(role(npc.body.value, ActorSource.MODEL, "missing"))
+        }
+        val (a, first) = join("First")
+        val (b, second) = join("Second")
+        first.packets.clear()
+        second.packets.clear()
+        val before = world.entities.toSet()
+        val pose = Pose(point, Vec3(36.0, 65.0, 31.0))
+        val one = actors.bind(a, template)
+        val two = actors.bind(b, direct)
+        one.render(template.root(0.0), ClipPose("wave", 0.0, 0.0), pose)
+        assertTrue(second.packets.isEmpty())
+        two.render(direct.root(0.0), ClipPose("wave", 0.0, 0.0), pose)
+        one.render(template.root(0.0), ClipPose("wave", 1.0, 0.0), pose)
+        assertEquals(2, first.packets.filterIsInstance<EntityMetaDataPacket>().size)
+        assertNotEquals(
+            first.packets.filterIsInstance<SpawnEntityPacket>().single().entityId,
+            second.packets.filterIsInstance<SpawnEntityPacket>().single().entityId,
+        )
+        one.close()
+        one.close()
+        assertEquals(1, first.packets.filterIsInstance<DestroyEntitiesPacket>().size)
+        assertTrue(second.packets.none { it is DestroyEntitiesPacket })
+        two.close()
+        assertEquals(1, second.packets.filterIsInstance<DestroyEntitiesPacket>().size)
+        assertEquals(before, world.entities.toSet())
     }
 
     @Test

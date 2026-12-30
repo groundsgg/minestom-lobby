@@ -22,16 +22,20 @@ internal class MarketGuard(
 ) : ActorBinding {
     private val id = Entity.generateId()
     private var visible = false
-    override val clips =
-        mapOf(
-            "walk" to .8,
-            "idle" to 3.0,
-            "wave" to 2.0,
-            "run" to .48,
-            "sneak" to 1.4,
-            "fly" to 2.0,
-            "talk" to 1.0,
-        )
+    override val clips = animations
+
+    companion object {
+        val animations =
+            mapOf(
+                "walk" to .8,
+                "idle" to 3.0,
+                "wave" to 2.0,
+                "run" to .48,
+                "sneak" to 1.4,
+                "fly" to 2.0,
+                "talk" to 1.0,
+            )
+    }
 
     override fun render(root: RootPose, clip: ClipPose, head: Pose) {
         val p = root.position
