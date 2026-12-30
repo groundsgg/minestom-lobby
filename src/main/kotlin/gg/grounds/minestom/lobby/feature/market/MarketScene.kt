@@ -11,13 +11,21 @@ import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.DecisionRule
 import gg.grounds.cinematic.template.SceneActor
 import gg.grounds.cinematic.template.TemplateBindings
+import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import kotlin.math.abs
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
 
 /** Bind once so every viewer in a group starts with the same compiled plan. */
-internal class MarketScene(private val document: SceneDocument) {
+internal class MarketScene(private val document: SceneDocument, hotbarFont: Boolean = false) {
+    private val host = lazy { CinematicDialogues(hotbarFont) }
+    val dialogues by host
+
+    fun closeDialogues() {
+        if (host.isInitialized()) dialogues.close()
+    }
+
     private val id = document.id
     private val pivot = requireNotNull(document.template).origin
     private val entry = document.chapters.getValue(id)
@@ -73,11 +81,13 @@ internal class MarketScene(private val document: SceneDocument) {
         val playback =
             Playback.sequence(story.chapters.getValue(id).plan, Vec.ZERO, player, terrain, packed)
         try {
-            val dialogue = MarketDialogue(player)
+            val dialogue = MarketDialogue(player, dialogues)
             fun track(key: String) =
                 story.chapters.getValue(key).let { chapter ->
                     dialogue.track(chapter.plan, chapter.dialogue) { reply ->
                         if (reply.kind == ReplyKind.TIMEOUT) playback.decide(DecisionEnd.TIMEOUT)
+                        else if (reply.kind == ReplyKind.CANCELLED)
+                            playback.decide(DecisionEnd.CANCELLED)
                         else reply.answer?.let(playback::choose)
                     }
                 }

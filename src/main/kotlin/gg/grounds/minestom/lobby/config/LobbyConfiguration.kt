@@ -34,6 +34,7 @@ private constructor(private val environment: Map<String, String>, npcContentProp
             environment["MAPS_CACHE_DIR"] ?: "/tmp/grounds-maps",
         )
     val cinematicPackPin = environment["GROUNDS_CINEMATIC_PACK_SHA256"]
+    val cinematicHotbarFont = environment["GROUNDS_CINEMATIC_HOTBAR_FONT"] == "true"
     val pinWatcher = LobbyPinWatcherSettings(environment["NATS_URL"])
     val dialogueDistribution =
         LobbyDialogueDistributionSelection(

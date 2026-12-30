@@ -203,6 +203,7 @@ internal class LobbyModule(
                 instanceContainer,
                 configuration.cinematicPackPin,
                 arrival,
+                configuration.cinematicHotbarFont,
             ) { player ->
                 ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
                     true

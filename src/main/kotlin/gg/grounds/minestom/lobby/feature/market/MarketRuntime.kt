@@ -14,9 +14,11 @@ import net.minestom.server.command.builder.Command
 import net.minestom.server.command.builder.arguments.ArgumentType
 import net.minestom.server.entity.Player
 import net.minestom.server.event.Event
+import net.minestom.server.event.EventListener
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.player.*
 import net.minestom.server.instance.Instance
+import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket
 import org.slf4j.LoggerFactory
 
 /**
@@ -73,8 +75,29 @@ internal class MarketRuntime(
         node.addListener(PlayerMoveEvent::class.java) { event ->
             synchronized(cameraLock) { if (event.player in active) event.isCancelled = true }
         }
+        // The native dialogue host cancels slot packets to protect the player's inventory.
+        node.addListener(
+            EventListener.builder(PlayerPacketEvent::class.java)
+                .ignoreCancelled(false)
+                .handler { event ->
+                    val packet = event.packet
+                    if (packet is ClientHeldItemChangePacket)
+                        synchronized(cameraLock) {
+                            active[event.player]
+                                ?.viewers
+                                ?.get(event.player)
+                                ?.dialogue
+                                ?.scroll(packet.slot.toInt())
+                        }
+                }
+                .build()
+        )
         node.addListener(PlayerInputEvent::class.java) {
             if (it.hasPressedShiftKey()) leave(it.player)
+            else
+                synchronized(cameraLock) {
+                    active[it.player]?.viewers?.get(it.player)?.dialogue?.input(it)
+                }
         }
         node.addListener(PlayerSpawnEvent::class.java) { leave(it.player) }
         node.addListener(PlayerDisconnectEvent::class.java) {
@@ -88,6 +111,10 @@ internal class MarketRuntime(
     internal fun confirmPack(player: Player, state: DialoguePackReadiness.State): Unit =
         synchronized(cameraLock) {
             if (manager == null) return
+            scene.dialogues.confirmPack(
+                player,
+                state.copy(ready = state.ready && state.pin == packPin),
+            )
             if (state.ready && state.pin == packPin) packed.add(player)
             else if (packed.remove(player) && active[player]?.viewers?.get(player)?.packed == true)
                 leave(player)
@@ -173,6 +200,7 @@ internal class MarketRuntime(
             if (run.viewers.keys.first() !== player) return
             try {
                 run.group.tick(now())
+                run.viewers.values.forEach { it.dialogue.tick() }
             } catch (failure: Exception) {
                 logger.warn(
                     "Market playback failed (viewerCount={}, reason={})",
@@ -196,6 +224,7 @@ internal class MarketRuntime(
             queue.clear()
             packed.clear()
             active.keys.toList().forEach(::leave)
+            scene.closeDialogues()
         }
 
     companion object {
@@ -206,13 +235,14 @@ internal class MarketRuntime(
             world: Instance,
             packPin: String?,
             intro: LobbyIntro? = null,
+            hotbarFont: Boolean = false,
             allowed: (Player) -> Boolean,
         ): MarketRuntime? {
             val result = SceneStore(root.resolve("cinematics/scenes")).load("market")
             if (result.problem?.code == SceneError.NOT_FOUND) return null
             return try {
                 MarketRuntime(
-                    MarketScene(requireNotNull(result.document)),
+                    MarketScene(requireNotNull(result.document), hotbarFont),
                     world,
                     packPin,
                     allowed,
