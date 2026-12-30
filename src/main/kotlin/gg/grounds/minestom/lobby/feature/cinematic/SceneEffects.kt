@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 // Adapted from Grounds Cinematic 0.8.0. See META-INF/LICENSE-cinematic-examples.txt.
 import gg.grounds.cinematic.core.Pose
@@ -18,7 +18,7 @@ private val edge = VisualEffect(VisualChannel.PACK, "cinematic:vignette")
 private val sparks = VisualEffect(VisualChannel.PARTICLE, "demo:sparks")
 
 /** Only offer shader passes to viewers with the verified cinematic pack. */
-internal fun marketEffects(
+internal fun sceneEffects(
     player: Player,
     packed: Boolean,
     pivot: Vec3,

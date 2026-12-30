@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 // Adapted from Grounds Cinematic 0.8.0. See META-INF/LICENSE-cinematic-examples.txt.
 import gg.grounds.cinematic.actor.ActorBinding

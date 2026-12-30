@@ -1,0 +1,139 @@
+{
+  "type": "scene",
+  "version": 1,
+  "id": "harbor",
+  "paths": [
+    {
+      "id": "arrival",
+      "points": [
+        {
+          "position": [36, 70, 30],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 0,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [36, 70, 32],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 1,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        }
+      ]
+    },
+    {
+      "id": "dock",
+      "points": [
+        {
+          "position": [36, 70, 30],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 0,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [40, 70, 32],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 1,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        }
+      ]
+    },
+    {
+      "id": "tower",
+      "points": [
+        {
+          "position": [36, 70, 30],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 0,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        },
+        {
+          "position": [32, 70, 32],
+          "lookAt": [36, 65, 35],
+          "holdSeconds": 1,
+          "speed": 2,
+          "easing": "SMOOTHSTEP",
+          "cut": false
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "path": "arrival",
+      "cues": []
+    }
+  ],
+  "dialogue": [
+    {
+      "seconds": 1,
+      "duration": 15,
+      "mode": "INTERACTIVE",
+      "text": {
+        "id": "destination",
+        "fallback": "Where should we go?"
+      },
+      "choices": [
+        {
+          "id": "pier",
+          "fallback": "To the pier"
+        },
+        {
+          "id": "beacon",
+          "fallback": "To the lighthouse"
+        }
+      ]
+    }
+  ],
+  "decision": {
+    "rule": "INDIVIDUAL",
+    "branches": {
+      "pier": {
+        "target": "dock",
+        "mode": "CUT",
+        "duration": 0
+      },
+      "beacon": {
+        "target": "tower",
+        "mode": "CUT",
+        "duration": 0
+      }
+    }
+  },
+  "chapters": {
+    "dock": {
+      "shots": [
+        {
+          "path": "dock",
+          "cues": []
+        }
+      ],
+      "audio": [
+        {
+          "asset": "minecraft:block.bell.use",
+          "position": [36, 68, 32],
+          "bus": "EFFECT",
+          "start": 0.2,
+          "end": 1.2
+        }
+      ]
+    },
+    "tower": {
+      "shots": [
+        {
+          "path": "tower",
+          "cues": []
+        }
+      ]
+    }
+  }
+}

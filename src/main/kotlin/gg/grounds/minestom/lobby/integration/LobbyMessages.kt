@@ -28,9 +28,9 @@ internal enum class LobbyMessage(override val id: String) : MessageKey {
     MARKET_WHERE("market.where"),
     MARKET_GATE("market.gate"),
     MARKET_SQUARE("market.square"),
-    MARKET_JOIN("market.join"),
-    MARKET_HELP("market.help"),
-    MARKET_FAILED("market.failed"),
+    CINEMATIC_JOIN("cinematic.join"),
+    CINEMATIC_HELP("cinematic.help"),
+    CINEMATIC_FAILED("cinematic.failed"),
     MODE_CREATIVE("mode.creative"),
     MODE_ADVENTURE("mode.adventure"),
 }

@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 // Adapted from Grounds Cinematic 0.8.0. See META-INF/LICENSE-cinematic-examples.txt.
 import gg.grounds.cinematic.audio.AudioClip
@@ -21,9 +21,10 @@ import net.minestom.server.entity.Player
 import net.minestom.server.event.player.PlayerInputEvent
 
 /** One active question per viewer. Only a choice offered by the current prompt is accepted. */
-internal class MarketDialogue(
+internal class SceneDialogue(
     private val player: Player,
     private val dialogues: CinematicDialogues,
+    private val sceneId: String,
 ) : DialoguePort {
     private var current: CinematicDialogues.Line? = null
 
@@ -67,10 +68,12 @@ internal class MarketDialogue(
             lines,
             { SidebarLocale.localeOf(player) },
             { _, id ->
-                translations[id]?.let {
-                    PlainTextComponentSerializer.plainText()
-                        .serialize(LobbyMessages.text.render(it, player))
-                }
+                if (sceneId != "market") null
+                else
+                    translations[id]?.let {
+                        PlainTextComponentSerializer.plainText()
+                            .serialize(LobbyMessages.text.render(it, player))
+                    }
             },
             this,
             onReply,
@@ -88,7 +91,7 @@ internal class MarketDialogue(
             .also { current = it }
 }
 
-internal fun marketSounds(
+internal fun sceneSounds(
     player: Player,
     plan: CompiledCinematic,
     clips: List<AudioClip>,
@@ -97,12 +100,17 @@ internal fun marketSounds(
         plan,
         clips,
         SidebarLocale.localeOf(player),
-        { id, _ ->
-            when (id) {
-                "gate" -> "minecraft:block.wooden_door.open"
-                "step" -> "minecraft:block.stone.step"
-                else -> null
-            }
-        },
+        { id, _ -> sceneSound(id) },
         VanillaAudio(player, Vec.ZERO),
     )
+
+/** Only names present in the server's vanilla sound registry are eligible for playback. */
+internal fun sceneSound(id: String): String? =
+    when (id) {
+        "gate" -> "minecraft:block.wooden_door.open"
+        "step" -> "minecraft:block.wood.step"
+        else ->
+            if (id.startsWith("minecraft:"))
+                net.minestom.server.sound.SoundEvent.fromKey(id)?.key()?.asString()
+            else null
+    }

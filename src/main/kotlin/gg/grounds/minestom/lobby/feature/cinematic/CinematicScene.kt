@@ -1,4 +1,4 @@
-package gg.grounds.minestom.lobby.feature.market
+package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.asset.SceneDocument
@@ -9,8 +9,6 @@ import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.scene.Transition
 import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.DecisionRule
-import gg.grounds.cinematic.template.SceneActor
-import gg.grounds.cinematic.template.TemplateBindings
 import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import kotlin.math.abs
 import net.minestom.server.coordinate.Pos
@@ -18,18 +16,10 @@ import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
 
 /** Bind once so every viewer in a group starts with the same compiled plan. */
-internal class MarketScene(private val document: SceneDocument, hotbarFont: Boolean = false) {
-    private val host = lazy { CinematicDialogues(hotbarFont) }
-    val dialogues by host
-
-    fun closeDialogues() {
-        if (host.isInitialized()) dialogues.close()
-    }
-
-    private val id = document.id
-    private val pivot = requireNotNull(document.template).origin
+internal class CinematicScene(private val document: SceneDocument) {
+    val id = document.id
+    private val pivot = document.template?.origin ?: document.plan.sample(0.0).position
     private val entry = document.chapters.getValue(id)
-    private val question = requireNotNull(entry.dialogue.lastOrNull())
     // CueTrack owns the entire post-effect list until the client fade and its grace period end.
     private val fadeEnd =
         entry.sequence.shots
@@ -37,35 +27,25 @@ internal class MarketScene(private val document: SceneDocument, hotbarFont: Bool
             .cues[0]
             ?.takeIf { it.transition == Transition.FADE_IN }
             ?.let { it.effects.durationMs / 1000.0 + 0.15 } ?: 0.0
-    private val story =
-        document.instantiate(
-            pivot,
-            0.0,
-            TemplateBindings()
-                .actor("host", SceneActor(ActorSource.MODEL, "guard"))
-                .text("question", question.text)
-                .position("door", pivot),
-        )
 
+    // A map preview uses its authored coordinates and defaults. Templates only need
+    // instantiation when a caller overrides slots or relocates the scene.
     init {
-        val choices = setOf("gate", "square")
-        require(entry.branches.keys == choices && question.choices.map { it.id }.toSet() == choices)
-        for ((key, chapter) in story.chapters) {
-            require(document.chapters.getValue(key).rule == DecisionRule.INDIVIDUAL)
+        for ((key, chapter) in document.chapters) {
+            require(chapter.rule == DecisionRule.INDIVIDUAL)
             require(
-                chapter.plan.stage.actors.all {
-                    it.id == "guard" && it.reference == "guard" && it.source == ActorSource.MODEL
+                document.graph.scenes.getValue(key).plan.stage.actors.all {
+                    it.reference == "guard" && it.source == ActorSource.MODEL
                 }
             )
-            require(chapter.audio.all { it.asset in setOf("gate", "step") })
-            require(chapter.dialogue.flatMap { it.choices }.all { it.id in choices })
+            require(chapter.audio.all { sceneSound(it.asset) != null })
         }
     }
 
-    class Viewer(val playback: Playback, val dialogue: MarketDialogue, val packed: Boolean)
+    class Viewer(val playback: Playback, val dialogue: SceneDialogue, val packed: Boolean)
 
-    fun open(player: Player, packed: Boolean): Viewer {
-        val visuals = marketEffects(player, packed, pivot, fadeEnd)
+    fun open(player: Player, packed: Boolean, dialogues: CinematicDialogues): Viewer {
+        val visuals = sceneEffects(player, packed, pivot, fadeEnd)
         require(document.checkVisuals(visuals) == null)
         val terrain =
             object : DisplayCamera.Terrain {
@@ -78,13 +58,13 @@ internal class MarketScene(private val document: SceneDocument, hotbarFont: Bool
 
                 override fun close() {}
             }
-        val playback =
-            Playback.sequence(story.chapters.getValue(id).plan, Vec.ZERO, player, terrain, packed)
+        val playback = Playback.sequence(document.plan, Vec.ZERO, player, terrain, packed)
         try {
-            val dialogue = MarketDialogue(player, dialogues)
+            val dialogue = SceneDialogue(player, dialogues, id)
             fun track(key: String) =
-                story.chapters.getValue(key).let { chapter ->
-                    dialogue.track(chapter.plan, chapter.dialogue) { reply ->
+                document.chapters.getValue(key).let { chapter ->
+                    dialogue.track(document.graph.scenes.getValue(key).plan, chapter.dialogue) {
+                        reply ->
                         if (reply.kind == ReplyKind.TIMEOUT) playback.decide(DecisionEnd.TIMEOUT)
                         else if (reply.kind == ReplyKind.CANCELLED)
                             playback.decide(DecisionEnd.CANCELLED)
@@ -100,15 +80,15 @@ internal class MarketScene(private val document: SceneDocument, hotbarFont: Bool
                     player.position.let { Vec3(it.x(), it.y() + player.eyeHeight, it.z()) }
                 },
             )
-            playback.bindStory(story.graph, ::track)
+            playback.bindStory(document.graph, ::track)
             playback.bindVisuals {
-                story.visuals.getValue(playback.currentScene ?: id).open(visuals)
+                document.chapters.getValue(playback.currentScene ?: id).visuals.open(visuals)
             }
             playback.bindAudio { plan ->
-                marketSounds(
+                sceneSounds(
                     player,
                     plan,
-                    story.chapters.getValue(playback.currentScene ?: id).audio,
+                    document.chapters.getValue(playback.currentScene ?: id).audio,
                 )
             }
             playback.bindDialogue(track(id))

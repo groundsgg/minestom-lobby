@@ -1,15 +1,30 @@
-# Market cinematic preview
+# Cinematic previews
 
-The lobby reads `cinematics/scenes/market.json` from the loaded world at startup. The
-[example](../src/test/resources/cinematics/scenes/market.json) is a test resource. It is
-not installed on other maps. Use a map with the matching market geometry and keep the
-camera path within the player's loaded chunks.
+At world startup the lobby discovers scene documents in `cinematics/scenes/`.
+Each file name must match the scene ID. The lobby validates each document and
+its bindings independently. A broken scene does not disable its neighbours.
+Keep camera paths within the loaded chunks of each viewer. Previews require
+`grounds.scene.edit`.
 
-Only players with `grounds.scene.edit` can start previews. The market template binds
-`host` to a private guard, `door` to the authored pivot and `question` to the entry
-question. The lobby accepts the guard model and the gate and footstep sound events.
+## Play by ID
 
-## Controls
+- Run `/cineplay <scene>` for a solo preview.
+- Join with `/cineplay <scene> join`. Run `/cineplay <scene> start` to start only
+  that scene's waiting group on this lobby instance.
+- Use `/cineplay <scene> pause` or `/cineplay <scene> resume` for the group clock.
+- Answer via the HUD or `/cineplay <scene> answer <choice>`. Each viewer follows
+  their own branch. Sneak or use `/cineplay <scene> skip` to leave individually.
+
+The [harbor example](../src/test/resources/cinematics/scenes/harbor.json) has no
+template. Choose `pier` to visit the dock and hear its bell, or `beacon` for the
+lighthouse. Scenes use their authored coordinates and default track values.
+Sound IDs may refer to vanilla sound events. The [market example](../src/test/resources/cinematics/scenes/market.json)
+also uses the guard model and the gate and footstep sound aliases. Neither
+fixture is installed automatically.
+
+## Market shortcut
+
+When a valid `market.json` is present the following shortcuts remain available.
 
 - Run `/market` for an independent preview. Starting the market cancels your
   pending or active intro, including while your pack is loading.
