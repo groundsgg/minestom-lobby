@@ -1,16 +1,14 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
 // Adapted from Grounds Cinematic 0.8.0. See META-INF/LICENSE-cinematic-examples.txt.
-import gg.grounds.cinematic.audio.AudioClip
-import gg.grounds.cinematic.audio.AudioTrack
-import gg.grounds.cinematic.dialogue.DialogueLine
+import gg.grounds.cinematic.actor.ActorProvider
+import gg.grounds.cinematic.core.Vec3
 import gg.grounds.cinematic.dialogue.DialoguePanel
 import gg.grounds.cinematic.dialogue.DialoguePort
 import gg.grounds.cinematic.dialogue.DialoguePrompt
-import gg.grounds.cinematic.dialogue.DialogueResult
-import gg.grounds.cinematic.dialogue.DialogueTrack
 import gg.grounds.cinematic.minestom.media.VanillaAudio
-import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.cinematic.story.StoryProviders
+import gg.grounds.cinematic.visual.VisualRegistry
 import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
@@ -49,11 +47,8 @@ internal class SceneDialogue(
         current?.tick()
     }
 
-    fun track(
-        plan: CompiledCinematic,
-        lines: List<DialogueLine>,
-        onReply: (DialogueResult) -> Unit,
-    ): DialogueTrack {
+    /** Supply viewer-specific UI, catalogue and sound bindings to the portable story runtime. */
+    fun providers(actors: ActorProvider, visuals: VisualRegistry): StoryProviders {
         val translations =
             mapOf(
                 "place" to LobbyMessage.MARKET_PLACE,
@@ -63,10 +58,9 @@ internal class SceneDialogue(
                 "gate" to LobbyMessage.MARKET_GATE,
                 "square" to LobbyMessage.MARKET_SQUARE,
             )
-        return DialogueTrack(
-            plan,
-            lines,
-            { SidebarLocale.localeOf(player) },
+        return StoryProviders(
+            actors,
+            this,
             { _, id ->
                 if (sceneId != "market") null
                 else
@@ -75,8 +69,11 @@ internal class SceneDialogue(
                             .serialize(LobbyMessages.text.render(it, player))
                     }
             },
-            this,
-            onReply,
+            { SidebarLocale.localeOf(player) },
+            VanillaAudio(player, Vec.ZERO),
+            { id, _ -> sceneSound(id) },
+            visuals,
+            { _, _, _ -> player.position.let { Vec3(it.x(), it.y() + player.eyeHeight, it.z()) } },
         )
     }
 
@@ -90,19 +87,6 @@ internal class SceneDialogue(
             )
             .also { current = it }
 }
-
-internal fun sceneSounds(
-    player: Player,
-    plan: CompiledCinematic,
-    clips: List<AudioClip>,
-): AudioTrack =
-    AudioTrack(
-        plan,
-        clips,
-        SidebarLocale.localeOf(player),
-        { id, _ -> sceneSound(id) },
-        VanillaAudio(player, Vec.ZERO),
-    )
 
 /** Only names present in the server's vanilla sound registry are eligible for playback. */
 internal fun sceneSound(id: String): String? =

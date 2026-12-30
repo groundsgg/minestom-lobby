@@ -639,7 +639,11 @@ class LobbyAuthoredDialogueCatalogueTest {
                 CinematicDialogues(false, owner).use { hud ->
                     gg.grounds.minestom.lobby.feature.cinematic
                         .SceneDialogue(player, hud, "harbor")
-                        .track(scene.plan, listOf(line)) {}
+                        .providers(
+                            { error("unexpected actor") },
+                            gg.grounds.cinematic.visual.VisualRegistry(false),
+                        )
+                        .dialogue(scene.plan, listOf(line)) {}
                         .use { track ->
                             track.frame(0.0, 0, null)
                             ticks(fixture)
