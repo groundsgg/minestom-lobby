@@ -13,6 +13,8 @@ import java.nio.file.Path
 import java.util.UUID
 import kotlin.test.*
 import net.kyori.adventure.resource.ResourcePackStatus
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.CommandManager
 import net.minestom.server.coordinate.Pos
@@ -32,7 +34,7 @@ class MarketRuntimeTest {
     private val node = EventNode.all("market-test")
     private val root = Path.of("src/test/resources")
     private val document = SceneStore(root.resolve("cinematics/scenes")).load("market").document!!
-    private val scene = MarketScene(document)
+    private val scene = MarketScene(document, hotbarFont = true)
     private var now = 0L
     private val pin = "a".repeat(64)
     private val spawn = Pos(36.5, 65.0, 30.0)
@@ -131,6 +133,57 @@ class MarketRuntimeTest {
     }
 
     @Test
+    fun lockedCameraUsesPerViewerKeysAndClearsBothPanels() {
+        val (a, first) = join("First")
+        val (b, second) = join("Second")
+        commands.execute(a, "market join")
+        commands.execute(b, "market join")
+        commands.execute(a, "market start")
+        fun frame(ms: Long) {
+            now = ms * 1000000
+            node.call(PlayerTickEvent(a))
+            node.call(PlayerTickEvent(b))
+        }
+        fun press(
+            player: Player,
+            left: Boolean = false,
+            right: Boolean = false,
+            jump: Boolean = false,
+            shift: Boolean = false,
+        ) {
+            player.inputs().refresh(false, false, left, right, jump, shift, false)
+            node.call(PlayerInputEvent(player, false, false, false, false, false, false, false))
+            player.inputs().refresh(false, false, false, false, false, false, false)
+            node.call(PlayerInputEvent(player, false, false, left, right, jump, shift, false))
+        }
+        fun Connection.bar() = packets.filterIsInstance<ActionBarPacket>().last().text()
+        fun Connection.label() = PlainTextComponentSerializer.plainText().serialize(bar())
+        for (i in 0..71) frame(100L * i)
+        val initial = first.label()
+        assertTrue(initial.contains("[ "))
+        assertEquals(initial, second.label())
+        press(a, right = true)
+        val changed = first.label()
+        assertNotEquals(initial, changed)
+        assertEquals(initial, second.label())
+        press(a, left = true)
+        assertEquals(initial, first.label())
+        press(a, right = true)
+        val count = first.packets.count { it is ActionBarPacket }
+        repeat(21) { frame(7100) }
+        assertTrue(first.packets.count { it is ActionBarPacket } > count)
+        assertEquals(changed, first.label())
+        press(a, jump = true)
+        frame(7200)
+        assertEquals(Component.empty(), first.bar())
+        assertEquals(initial, second.label())
+        press(b, shift = true, jump = true)
+        assertEquals(Component.empty(), second.bar())
+        assertEquals(b.entityId, second.cameras.last())
+        assertNotEquals(a.entityId, first.cameras.last())
+    }
+
+    @Test
     fun independentChoicesTravelAndCutThroughBothEndings() {
         val (a, first) = join("First")
         val (b, second) = join("Second")
@@ -146,6 +199,16 @@ class MarketRuntimeTest {
             }
             for (i in 8..71) playback.tick(offset + i * 100000000L)
             assertTrue(playback.awaitingInput)
+            val bar =
+                (if (viewer === gate) first else second)
+                    .packets
+                    .filterIsInstance<ActionBarPacket>()
+                    .last()
+                    .text()
+            assertEquals(
+                if (viewer === gate) "grounds:cinematic/hotbar" else null,
+                bar.font()?.asString(),
+            )
             val choice = if (viewer === gate) "gate" else "square"
             viewer.dialogue.answer(choice)
             for (i in 72..200) if (playback.result == null) playback.tick(offset + i * 100000000L)

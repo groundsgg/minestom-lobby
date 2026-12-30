@@ -75,6 +75,10 @@ internal class MarketRuntime(
         }
         node.addListener(PlayerInputEvent::class.java) {
             if (it.hasPressedShiftKey()) leave(it.player)
+            else
+                synchronized(cameraLock) {
+                    active[it.player]?.viewers?.get(it.player)?.dialogue?.input(it)
+                }
         }
         node.addListener(PlayerSpawnEvent::class.java) { leave(it.player) }
         node.addListener(PlayerDisconnectEvent::class.java) {
@@ -173,6 +177,7 @@ internal class MarketRuntime(
             if (run.viewers.keys.first() !== player) return
             try {
                 run.group.tick(now())
+                run.viewers.values.forEach { it.dialogue.tick() }
             } catch (failure: Exception) {
                 logger.warn(
                     "Market playback failed (viewerCount={}, reason={})",
@@ -206,13 +211,14 @@ internal class MarketRuntime(
             world: Instance,
             packPin: String?,
             intro: LobbyIntro? = null,
+            hotbarFont: Boolean = false,
             allowed: (Player) -> Boolean,
         ): MarketRuntime? {
             val result = SceneStore(root.resolve("cinematics/scenes")).load("market")
             if (result.problem?.code == SceneError.NOT_FOUND) return null
             return try {
                 MarketRuntime(
-                    MarketScene(requireNotNull(result.document)),
+                    MarketScene(requireNotNull(result.document), hotbarFont),
                     world,
                     packPin,
                     allowed,

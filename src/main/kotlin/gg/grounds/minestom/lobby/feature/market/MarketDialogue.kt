@@ -13,26 +13,40 @@ import gg.grounds.cinematic.dialogue.DialogueResult
 import gg.grounds.cinematic.dialogue.DialogueTrack
 import gg.grounds.cinematic.minestom.media.VanillaAudio
 import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.minestom.lobby.feature.dialogue.CinematicChoice
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
 import gg.grounds.minigame.minestom.SidebarLocale
 import java.util.UUID
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickEvent
-import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.*
+import net.minestom.server.event.player.PlayerInputEvent
 import net.minestom.server.network.packet.server.play.*
 import net.minestom.server.network.packet.server.play.data.PositionPath
 
 /** One active question per viewer. Only a choice offered by the current prompt is accepted. */
-internal class MarketDialogue(private val player: Player) : DialoguePort {
-    private var question: DialoguePrompt? = null
+internal class MarketDialogue(private val player: Player, private val hotbar: Boolean) :
+    DialoguePort {
+    private var question: CinematicChoice? = null
 
     fun answer(id: String) {
         question?.answer(id)
+    }
+
+    fun input(event: PlayerInputEvent) {
+        val active = question ?: return
+        when {
+            event.hasPressedLeftKey() != event.hasPressedRightKey() ->
+                active.move(if (event.hasPressedLeftKey()) -1 else 1)
+            event.hasPressedJumpKey() -> active.answer()
+        }
+    }
+
+    fun tick() {
+        question?.tick()
     }
 
     fun track(
@@ -67,17 +81,11 @@ internal class MarketDialogue(private val player: Player) : DialoguePort {
     override fun open(prompt: DialoguePrompt): DialoguePanel {
         val text = Component.text(prompt.text)
         val mode = prompt.line.mode
-        // Chat remains readable if a label is occluded or the action bar is hidden.
-        var message = if (prompt.choices.isEmpty()) text else text.appendNewline()
-        for ((id, label) in prompt.choices) {
-            val command = "/market $id"
-            message =
-                message.append(
-                    Component.text("  [$label · $command]", NamedTextColor.AQUA)
-                        .clickEvent(ClickEvent.runCommand(command))
-                )
-        }
-        player.sendMessage(message)
+        val choice =
+            if (mode == DialogueMode.INTERACTIVE)
+                CinematicChoice(player, prompt, hotbar).also { question = it }
+            else null
+        if (choice == null) player.sendMessage(text)
         if (mode == DialogueMode.SUBTITLE) player.sendActionBar(text)
         val id = if (mode == DialogueMode.SPATIAL) Entity.generateId() else null
         fun pos(v: Vec3) = Pos(v.x, v.y + .65, v.z)
@@ -108,7 +116,7 @@ internal class MarketDialogue(private val player: Player) : DialoguePort {
                 throw e
             }
         }
-        if (mode == DialogueMode.INTERACTIVE) question = prompt
+
         return object : DialoguePanel {
             override fun move(head: Vec3?) {
                 if (id != null && head != null)
@@ -125,7 +133,8 @@ internal class MarketDialogue(private val player: Player) : DialoguePort {
             }
 
             override fun close() {
-                if (question === prompt) question = null
+                if (question === choice) question = null
+                choice?.close()
                 if (!player.isOnline) return
                 if (id != null) player.sendPacket(DestroyEntitiesPacket(id))
                 if (mode == DialogueMode.SUBTITLE) player.sendActionBar(Component.empty())

@@ -19,8 +19,9 @@ question. The lobby accepts the guard model and the gate and footstep sound even
 - Each participant runs `/market join` in the same lobby instance. A participant runs
   `/market start` to start the waiting group together.
 - Use `/market pause` and `/market resume` to control the shared clock.
-- Choose the gate or square in chat, or use `/market gate` or `/market square`.
-  Each viewer chooses independently.
+- Use your left and right movement keys to select an answer and jump to confirm.
+  Each viewer chooses independently. The locked camera stays in place.
+  You can also use `/market gate` or `/market square`.
 - Press Shift or use `/market skip` to leave the queue or playback individually.
 
 ## Client checks
@@ -30,6 +31,14 @@ when the exact platform pack identified by `DIALOGUE_PACK_SHA1` contains the cin
 passes. This value identifies the asset revision. The lobby matches it against
 the proxy's `grounds:dialogue_pack` readiness pin. Missing or mismatched confirmation selects the particle fallback.
 Losing confirmation during a packed preview ends that viewer's session.
+
+For choices at hotbar height, merge [the font overlay](../cinematic-pack/assets/)
+into the pack's `assets/` directory, update both pack hashes and set
+`GROUNDS_CINEMATIC_HOTBAR_FONT=true` only for that revision. The font references
+the vanilla ASCII texture and lowers the action bar text by 56 GUI pixels on
+Java 26.4.1. Without the flag, confirmed pack or supported glyphs, choices stay
+at the normal action bar height. Dialogue Core handles selection and confirmation.
+The cinematic timeline owns the timeout and the next scene.
 
 For [market acceptance](https://github.com/groundsgg/library-cinematic/issues/10),
 check both endings, the guard animation, positional footsteps, fades and vignette
