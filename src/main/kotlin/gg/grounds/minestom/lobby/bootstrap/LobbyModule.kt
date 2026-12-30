@@ -3,6 +3,7 @@ package gg.grounds.minestom.lobby.bootstrap
 import gg.grounds.GameServerRetirement
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.LobbyDevelopmentSetup
+import gg.grounds.minestom.lobby.feature.cinematic.CinematicActors
 import gg.grounds.minestom.lobby.feature.cinematic.CinematicRuntime
 import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
@@ -26,10 +27,12 @@ import gg.grounds.minestom.lobby.world.LobbyTerrain
 import gg.grounds.minestom.lobby.world.LobbyWorld
 import gg.grounds.modules.get
 import gg.grounds.modules.register
+import gg.grounds.npc.core.model.NpcModel
 import gg.grounds.permissions.Permissions
 import gg.grounds.resourcepacks.catalog.GroundsAssetCatalog
 import gg.grounds.runtime.GroundsModule
 import gg.grounds.runtime.GroundsServerContext
+import gg.grounds.scene.format.AssetKey
 import gg.grounds.scene.minestom.SceneRuntimeCreationResult
 import gg.grounds.scene.minestom.SceneRuntimeFactory
 import gg.grounds.scene.minestom.SceneRuntimeRequest
@@ -79,6 +82,7 @@ internal class LobbyModule(
         val (instanceContainer, spawn, loaded) = created
         val admission = LobbyDialogueAdmission(configuration.dialogueDistribution.required)
         var stageDialogue: LobbyDialogues? = null
+        var models: Map<AssetKey, NpcModel> = emptyMap()
         val prepared =
             try {
                 val preparation =
@@ -92,7 +96,10 @@ internal class LobbyModule(
                             val assets = GroundsAssetCatalog.catalog
                             LobbySceneLoader(
                                     assets,
-                                    guideSceneRenderers(assets, content.load(assets)),
+                                    guideSceneRenderers(
+                                        assets,
+                                        content.load(assets).also { models = it },
+                                    ),
                                 )
                                 .load(loaded)
                         },
@@ -205,6 +212,14 @@ internal class LobbyModule(
                 arrival,
                 configuration.cinematicHotbarFont,
                 preparedDialogue,
+                CinematicActors(
+                    models,
+                    prepared
+                        ?.scene
+                        ?.elements
+                        ?.filterIsInstance<gg.grounds.scene.format.Npc>()
+                        .orEmpty(),
+                ),
             ) { player ->
                 ctx.services.get<Permissions>()?.hasPermission(player.uuid, "grounds.scene.edit") ==
                     true

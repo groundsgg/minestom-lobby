@@ -138,6 +138,8 @@ internal class CinematicDialogues(
             )
         }
 
+        private var speech: CinematicSpeech? = null
+        private var head = prompt.head
         private val interactive = prompt.line.outcomes.isNotEmpty()
 
         init {
@@ -157,6 +159,7 @@ internal class CinematicDialogues(
                     InputProfile.defaults().let {
                         InputProfile(it.open, it.confirm, it.primaryConfirm, false, it.quietPeriod)
                     },
+                    { speech = it },
                 )
             val ref = prompt.line.reference
             ticket =
@@ -291,7 +294,9 @@ internal class CinematicDialogues(
                     view.state == DialogueView.State.REVEALING ||
                     view.choices.isNotEmpty()
             )
-                handle.submit(DialogueInput.Confirm(stamp(view), view.selectedChoiceId))
+                handle
+                    .submit(DialogueInput.Confirm(stamp(view), view.selectedChoiceId))
+                    .thenAccept { if (it == InputResult.REVEAL_ONLY) speech?.stop() }
         }
 
         fun answer(id: String) {
@@ -345,6 +350,12 @@ internal class CinematicDialogues(
                 if (interactive) prompt.cancel()
                 return
             }
+            if (result is DialogueStartResult.Started)
+                speech?.update(
+                    result.handle.snapshot(),
+                    ticket.status().effectiveSurface == "hud",
+                    head,
+                )
             if (
                 !wheelEnabled &&
                     result is DialogueStartResult.Started &&
@@ -381,12 +392,15 @@ internal class CinematicDialogues(
             }
         }
 
-        override fun move(head: Vec3?) {}
+        override fun move(head: Vec3?) {
+            this.head = head
+        }
 
         override fun close() {
             if (closed) return
             closed = true
             try {
+                speech?.stop()
                 ticket?.cancel(DialogueEndReason.CANCELLED)
             } finally {
                 // Playback restores the real mode after closing its last dialogue panel.

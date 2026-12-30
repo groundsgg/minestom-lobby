@@ -1,6 +1,5 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
-import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.asset.SceneDocument
 import gg.grounds.cinematic.core.Vec3
 import gg.grounds.cinematic.dialogue.ReplyKind
@@ -16,7 +15,10 @@ import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
 
 /** Bind once so every viewer in a group starts with the same compiled plan. */
-internal class CinematicScene(private val document: SceneDocument) {
+internal class CinematicScene(
+    private val document: SceneDocument,
+    private val actors: CinematicActors = CinematicActors(),
+) {
     val id = document.id
     private val pivot = document.template?.origin ?: document.plan.sample(0.0).position
     private val entry = document.chapters.getValue(id)
@@ -33,11 +35,7 @@ internal class CinematicScene(private val document: SceneDocument) {
     init {
         for ((key, chapter) in document.chapters) {
             require(chapter.rule == DecisionRule.INDIVIDUAL)
-            require(
-                document.graph.scenes.getValue(key).plan.stage.actors.all {
-                    it.reference == "guard" && it.source == ActorSource.MODEL
-                }
-            )
+            document.graph.scenes.getValue(key).plan.stage.actors.forEach(actors::validate)
             require(chapter.audio.all { sceneSound(it.asset) != null })
         }
     }
@@ -72,10 +70,7 @@ internal class CinematicScene(private val document: SceneDocument) {
                     }
                 }
             playback.bindActors(
-                { role ->
-                    require(role.source == ActorSource.MODEL && role.reference == "guard")
-                    MarketGuard(player)
-                },
+                { role -> actors.bind(player, role) },
                 { _, _, _ ->
                     player.position.let { Vec3(it.x(), it.y() + player.eyeHeight, it.z()) }
                 },
