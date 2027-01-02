@@ -16,9 +16,9 @@ import net.minestom.server.network.player.PlayerSocketConnection
 internal class DialoguePackReadiness(private val apply: (Player, State) -> Unit) {
     private val states = WeakHashMap<Player, State>()
 
-    fun register(events: EventNode<Event>) {
+    fun register(events: EventNode<Event>, channel: String = CHANNEL) {
         events.addListener(PlayerPluginMessageEvent::class.java) { event ->
-            if (event.identifier == CHANNEL) accept(event.player, event.message)
+            if (event.identifier == channel) accept(event.player, event.message)
         }
         events.addListener(PlayerDisconnectEvent::class.java) { event ->
             synchronized(states) { states.remove(event.player) }

@@ -4,6 +4,7 @@ import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.minestom.playback.PlaybackGroup
 import gg.grounds.cinematic.minestom.playback.Result
 import gg.grounds.cinematic.validation.SceneError
+import gg.grounds.lobby.CosmeticRestriction
 import gg.grounds.minestom.lobby.feature.dialogue.CinematicDialogues
 import gg.grounds.minestom.lobby.feature.dialogue.DialoguePackReadiness
 import gg.grounds.minestom.lobby.feature.dialogue.LobbyDialogues
@@ -196,6 +197,7 @@ internal class CinematicRuntime(
             for (p in players) {
                 intro?.stop(p)
                 active[p] = run
+                CosmeticRestriction.CAMERA.set(p, true)
             }
         } catch (failure: Exception) {
             viewers.values.forEach { it.playback.close() }
@@ -219,6 +221,7 @@ internal class CinematicRuntime(
     fun stopPlayback(player: Player): Unit =
         synchronized(cameraLock) {
             val run = active.remove(player) ?: return
+            CosmeticRestriction.CAMERA.set(player, false)
             val viewer = run.viewers.remove(player) ?: return
             try {
                 viewer.playback.skip()

@@ -1,6 +1,7 @@
 package gg.grounds.minestom.lobby.feature.cinematic
 
 import gg.grounds.cinematic.asset.SceneStore
+import gg.grounds.lobby.CosmeticRestriction
 import gg.grounds.minestom.lobby.world.LobbyMapSource
 import gg.grounds.minestom.lobby.world.LobbySpawn
 import java.net.SocketAddress
@@ -125,12 +126,15 @@ class LobbyIntroTest {
     fun firstSpawnSkipReplayAndIndependentCompletion() {
         val (a, first) = join("First")
         val (b, second) = join("Second")
+        assertTrue(CosmeticRestriction.CAMERA.active(a))
+        assertTrue(CosmeticRestriction.CAMERA.active(b))
         commands.execute(a, "intro")
         node.call(PlayerTickEvent(a))
         assertEquals(1, first.cameras.size)
         a.inputs().refresh(false, false, false, false, false, true, false)
         node.call(PlayerInputEvent(a, false, false, false, false, false, false, false))
         assertEquals(a.entityId, first.cameras.last())
+        assertTrue(!CosmeticRestriction.CAMERA.active(a))
         assertEquals(1, second.cameras.size)
         node.call(PlayerSpawnEvent(a, world, false))
         node.call(PlayerLoadedEvent(a))
@@ -141,9 +145,11 @@ class LobbyIntroTest {
         assertEquals(3, first.cameras.size)
         node.call(PlayerDisconnectEvent(a))
         assertEquals(a.entityId, first.cameras.last())
+        assertTrue(!CosmeticRestriction.CAMERA.active(a))
         now = 15_000_000_000
         node.call(PlayerTickEvent(b))
         assertEquals(b.entityId, second.cameras.last())
+        assertTrue(!CosmeticRestriction.CAMERA.active(b))
         intro.close()
         assertEquals(2, second.cameras.size)
     }
@@ -153,6 +159,7 @@ class LobbyIntroTest {
         assertNull(LobbyIntro.load(Path.of("fixtures/neutral-lobby"), world, spawn))
         val (player, connection) = join("Viewer")
         intro.close()
+        assertTrue(!CosmeticRestriction.CAMERA.active(player))
         assertEquals(player.entityId, connection.cameras.last())
         assertNull(commands.getCommand("intro"))
     }

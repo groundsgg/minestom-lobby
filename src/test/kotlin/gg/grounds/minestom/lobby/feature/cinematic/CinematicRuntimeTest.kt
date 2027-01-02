@@ -12,6 +12,7 @@ import gg.grounds.dialogue.core.definition.DialogueBuilder
 import gg.grounds.dialogue.core.definition.DialogueDefinition
 import gg.grounds.dialogue.core.text.TextCatalog
 import gg.grounds.dialogue.core.validation.*
+import gg.grounds.lobby.CosmeticRestriction
 import gg.grounds.minestom.lobby.feature.dialogue.*
 import gg.grounds.minestom.lobby.feature.spawn.SpawnCommand
 import gg.grounds.minestom.lobby.scene.decodeNpcModel
@@ -125,6 +126,7 @@ class CinematicRuntimeTest {
         for (command in listOf("market", "intro", "market", "spawn")) {
             commands.execute(player, command)
             node.call(PlayerTickEvent(player))
+            assertEquals(command != "spawn", CosmeticRestriction.CAMERA.active(player))
         }
         assertEquals(8, client.cameras.size)
         client.cameras.chunked(2).forEach { (camera, restored) ->

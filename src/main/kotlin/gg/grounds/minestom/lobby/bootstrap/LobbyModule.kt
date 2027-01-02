@@ -235,6 +235,15 @@ internal class LobbyModule(
         spawnCommand = command
 
         val node = ctx.eventNode("grounds-lobby")
+        configuration.cosmeticsPackPin?.let { pin ->
+            gg.grounds.minestom.lobby.world.WardrobeZone.read(loaded.root)
+                ?.register(node, instanceContainer)
+            val ready = net.minestom.server.tag.Tag.Boolean("grounds:cosmetics-ready")
+            DialoguePackReadiness { player, state ->
+                    player.setTag(ready, state.ready && state.pin == pin)
+                }
+                .register(node, "grounds:cosmetics_pack")
+        }
         arrival?.register(node, MinecraftServer.getCommandManager()) { preview?.stopPlayback(it) }
         preparedDialogue?.let { dialogue ->
             DialoguePackReadiness(dialogue::confirmPack).register(node)

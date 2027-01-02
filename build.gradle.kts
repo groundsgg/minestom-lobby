@@ -426,3 +426,17 @@ repositories.exclusiveContent {
     forRepositories(dialogueRuntimeRepository)
     filter { includeModule("gg.grounds", "resourcepacks-dialogue-runtime") }
 }
+
+tasks.register<JavaExec>("generateWardrobeWorld") {
+    group = "verification"
+    description = "Generate and reopen the walk-in wardrobe in a fresh local test world"
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("gg.grounds.minestom.lobby.world.WardrobeWorldFixture")
+    val output = providers.gradleProperty("wardrobeOutput").orElse("build/fixtures/wardrobe")
+    doFirst {
+        val target = file(output.get())
+        target.parentFile.mkdirs()
+        args(target.absolutePath)
+    }
+}
