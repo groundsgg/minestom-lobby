@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "pois": {
+    "wardrobe_a": { "x": 7, "y": 65, "z": 11, "yaw": 0, "pitch": 0 },
+    "wardrobe_stage": { "x": 8.5, "y": 65, "z": 14.45, "yaw": 180, "pitch": 0 },
+    "wardrobe_b": { "x": 9, "y": 67, "z": 13, "yaw": 0, "pitch": 0 }
+  }
+}

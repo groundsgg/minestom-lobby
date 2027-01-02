@@ -6,6 +6,7 @@ import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.scene.CompiledCinematic
 import gg.grounds.cinematic.validation.SceneError
+import gg.grounds.lobby.CosmeticRestriction
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
 import gg.grounds.minestom.lobby.world.LobbyMapSource
@@ -139,6 +140,7 @@ internal class LobbyIntro(
         val playback = Playback.sequence(plan, Vec.ZERO, player, terrain)
         beforeStart(player)
         sessions[player] = playback
+        CosmeticRestriction.CAMERA.set(player, true)
         player.sendActionBar(LobbyMessages.text.render(LobbyMessage.INTRO_HINT, player))
     }
 
@@ -166,7 +168,8 @@ internal class LobbyIntro(
             )
             stop(player)
         } finally {
-            if (playback.result != null) sessions.remove(player, playback)
+            if (playback.result != null && sessions.remove(player, playback))
+                CosmeticRestriction.CAMERA.set(player, false)
         }
     }
 
@@ -174,6 +177,7 @@ internal class LobbyIntro(
     fun stop(player: Player) {
         readiness[player]?.requested = false
         val playback = sessions.remove(player) ?: return
+        CosmeticRestriction.CAMERA.set(player, false)
         try {
             playback.skip()
         } catch (failure: Exception) {

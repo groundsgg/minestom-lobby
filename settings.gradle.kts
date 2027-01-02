@@ -76,3 +76,19 @@ providers.gradleProperty("spielehubPlayerSources").orNull?.let { root ->
         }
     }
 }
+
+// Exercise the wardrobe against the matching plugin sources before package publication.
+providers.gradleProperty("cosmeticsSources").orNull?.let { root ->
+    includeBuild(file("$root/plugin-lobby")) {
+        dependencySubstitution {
+            substitute(module("gg.grounds:plugin-lobby-minestom")).using(project(":minestom"))
+            substitute(module("gg.grounds:plugin-lobby-scene-catalog"))
+                .using(project(":scene-catalog"))
+        }
+    }
+    includeBuild(file("$root/plugin-coins")) {
+        dependencySubstitution {
+            substitute(module("gg.grounds:plugin-coins-common")).using(project(":common"))
+        }
+    }
+}

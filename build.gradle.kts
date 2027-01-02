@@ -308,7 +308,7 @@ dependencies {
     else implementation("gg.grounds:resourcepacks-catalog:1.3.0")
     implementation("gg.grounds:npc-core:${npcVersion.get()}")
     implementation("gg.grounds:npc-minestom:${npcVersion.get()}")
-    implementation("gg.grounds:plugin-lobby-scene-catalog:2.27.0-stage.20261227.2")
+    implementation("gg.grounds:plugin-lobby-scene-catalog:2.27.0-stage.20270102.1")
     implementation("net.minestom:minestom:2026.12.17a-26.4.1")
     implementation("gg.grounds:plugin-agones-minestom:3.4.0")
     implementation("io.nats:jnats")
@@ -338,9 +338,9 @@ dependencies {
     // so they render as a chest for a Java player and as a native form for a Bedrock one.
     // Before that a Bedrock player reached the lobby and found missing-glyph text where
     // the menu should be — which made this the one dependency a Bedrock rollout waits on.
-    implementation("gg.grounds:plugin-lobby-minestom:2.27.0-stage.20261227.2")
+    implementation("gg.grounds:plugin-lobby-minestom:2.27.0-stage.20270102.1")
     runtimeOnly("gg.grounds:library-gui:1.1.0-stage.20261227.1")
-    implementation("gg.grounds:plugin-coins-common:0.3.2")
+    implementation("gg.grounds:plugin-coins-common:0.4.0-stage.20270102.1")
     // `/settings` (and a bare `/region`) on this lobby, the same menu every server shows.
     // Selected unconditionally in LobbyServer; since plugin-lobby 2.20.0 the lobby has no menu
     // of its own.
@@ -425,4 +425,18 @@ val dialogueRuntimeRepository =
 repositories.exclusiveContent {
     forRepositories(dialogueRuntimeRepository)
     filter { includeModule("gg.grounds", "resourcepacks-dialogue-runtime") }
+}
+
+tasks.register<JavaExec>("generateWardrobeWorld") {
+    group = "verification"
+    description = "Generate and reopen the walk-in wardrobe in a fresh local test world"
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("gg.grounds.minestom.lobby.world.WardrobeWorldFixture")
+    val output = providers.gradleProperty("wardrobeOutput").orElse("build/fixtures/wardrobe")
+    doFirst {
+        val target = file(output.get())
+        target.parentFile.mkdirs()
+        args(target.absolutePath)
+    }
 }
