@@ -10,6 +10,7 @@ import gg.grounds.lobby.CosmeticRestriction
 import gg.grounds.minestom.lobby.integration.LobbyMessage
 import gg.grounds.minestom.lobby.integration.LobbyMessages
 import gg.grounds.minestom.lobby.world.LobbyMapSource
+import gg.grounds.minestom.lobby.world.isMainLobbyV23
 import java.nio.file.Path
 import java.util.UUID
 import net.kyori.adventure.resource.ResourcePackStatus
@@ -203,11 +204,7 @@ internal class LobbyIntro(
         private val logger = LoggerFactory.getLogger(LobbyIntro::class.java)
 
         // The Stage map predates scene export. Never apply its camera coordinates to other maps.
-        internal fun rewiPreview(source: LobbyMapSource?): Boolean =
-            source is LobbyMapSource.Published &&
-                source.address == "lobby/mainlobby" &&
-                source.version == 23L &&
-                source.sha256 == "043246eacdf7b2c0f4cb1fae7429f6156e6107ed552c2330e4f14d257a1dfff7"
+        internal fun rewiPreview(source: LobbyMapSource?): Boolean = source.isMainLobbyV23()
 
         fun load(
             root: Path,

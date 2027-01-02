@@ -18,3 +18,9 @@ constructor(
     val prelit: Boolean = false,
     val environment: String? = null,
 )
+
+internal fun LobbyMapSource?.isMainLobbyV23(): Boolean =
+    this is LobbyMapSource.Published &&
+        address == "lobby/mainlobby" &&
+        version == 23L &&
+        sha256 == "043246eacdf7b2c0f4cb1fae7429f6156e6107ed552c2330e4f14d257a1dfff7"
