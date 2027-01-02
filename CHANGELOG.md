@@ -1,5 +1,47 @@
 # Changelog
 
+## [2.30.0](https://github.com/groundsgg/minestom-lobby/compare/v2.29.0...v2.30.0) (2027-01-02)
+
+
+### Features
+
+* **cinematic:** animate private map NPCs and play recorded HUD speech ([#361](https://github.com/groundsgg/minestom-lobby/issues/361)) ([dec45a2](https://github.com/groundsgg/minestom-lobby/commit/dec45a2a96eccdd6989b5127659f4786c074561f))
+* **cinematic:** play approved dialogue graphs and route completed exits ([#360](https://github.com/groundsgg/minestom-lobby/issues/360)) ([1894a09](https://github.com/groundsgg/minestom-lobby/commit/1894a091ce33b66d3b970361997fab375a293f8d))
+* **cinematic:** play map scenes by ID with independent story branches ([#359](https://github.com/groundsgg/minestom-lobby/issues/359)) ([d5ecb32](https://github.com/groundsgg/minestom-lobby/commit/d5ecb32b77fd7e68c3af6f4787e95545c80ea035))
+* **dialogue:** use the native dialogue HUD for cinematic lines and choices ([#358](https://github.com/groundsgg/minestom-lobby/issues/358)) ([b8e062f](https://github.com/groundsgg/minestom-lobby/commit/b8e062f0d593db35695f3ab838a30e991e34bda2)), refs [#357](https://github.com/groundsgg/minestom-lobby/issues/357)
+* **lobby:** accept Minecraft 26.4 alongside 26.4.1 ([#347](https://github.com/groundsgg/minestom-lobby/issues/347)) ([ea1309a](https://github.com/groundsgg/minestom-lobby/commit/ea1309ae021ef4849314e0848f8be959f68f27d7))
+* **lobby:** bind fixed Guide recordings to Dialogue SDK playback ([#331](https://github.com/groundsgg/minestom-lobby/issues/331)) ([315dd87](https://github.com/groundsgg/minestom-lobby/commit/315dd87e6be6d64c7a17d71a9950b612cafc42a9))
+* **lobby:** connect the compass to scene destinations and match services ([#344](https://github.com/groundsgg/minestom-lobby/issues/344)) ([f6d9318](https://github.com/groundsgg/minestom-lobby/commit/f6d93186b29939717a84bd6779e83a6f437c516b))
+* **lobby:** connect the walk-in wardrobe to the cinematic camera ([#364](https://github.com/groundsgg/minestom-lobby/issues/364)) ([473e207](https://github.com/groundsgg/minestom-lobby/commit/473e207a5bede89e567c78b142383c6dbf804a25))
+* **lobby:** load dialog controls with vanilla hover feedback ([#349](https://github.com/groundsgg/minestom-lobby/issues/349)) ([bc4aabb](https://github.com/groundsgg/minestom-lobby/commit/bc4aabbb347ea9741be1f77715182fda65074dcd))
+* **lobby:** play portable market cinematics for individual viewers and groups ([#356](https://github.com/groundsgg/minestom-lobby/issues/356)) ([dc580f2](https://github.com/groundsgg/minestom-lobby/commit/dc580f25035a19a5279fec92387dc500a8a6d288))
+* **lobby:** preview a skippable first-spawn intro on the Rewi Stage map ([#355](https://github.com/groundsgg/minestom-lobby/issues/355)) ([14b7193](https://github.com/groundsgg/minestom-lobby/commit/14b7193b019272ee69ec98d5eaabbaad0bf6dfaa)), refs [#354](https://github.com/groundsgg/minestom-lobby/issues/354)
+* **lobby:** preview the wardrobe on the verified Stage mainlobby ([#365](https://github.com/groundsgg/minestom-lobby/issues/365)) ([eb3a1eb](https://github.com/groundsgg/minestom-lobby/commit/eb3a1eba26cea83407a094415554f1ba396fcf59))
+* **lobby:** update the lobby runtime and block queries for Minecraft 26.4.1 ([#345](https://github.com/groundsgg/minestom-lobby/issues/345)) ([89f95a9](https://github.com/groundsgg/minestom-lobby/commit/89f95a9fd75b29ef669a4c6ed672ec8ffd264f4f))
+* **lobby:** use inline queue status in the game compass ([#350](https://github.com/groundsgg/minestom-lobby/issues/350)) ([89f1410](https://github.com/groundsgg/minestom-lobby/commit/89f1410677de78169dd25b57375948ecb143b110))
+* open settings with the advancements key ([#334](https://github.com/groundsgg/minestom-lobby/issues/334)) ([f2d1654](https://github.com/groundsgg/minestom-lobby/commit/f2d1654d4b9749125aa927a068bff8c44b8da1ed))
+* **settings:** enable redesigned settings menu ([406a6f8](https://github.com/groundsgg/minestom-lobby/commit/406a6f81d130e7264e11f67599c833820cc506b7))
+* **settings:** enable redesigned settings UI on Stage ([#340](https://github.com/groundsgg/minestom-lobby/issues/340)) ([ca9cfe8](https://github.com/groundsgg/minestom-lobby/commit/ca9cfe8d84e7e4195f3d42e80b41065b20591aed))
+
+
+### Bug Fixes
+
+* avoid settings shortcut advancement flicker ([#335](https://github.com/groundsgg/minestom-lobby/issues/335)) ([e13e295](https://github.com/groundsgg/minestom-lobby/commit/e13e2958abe42664e1d8754474b4046e10582787))
+* **cinematic:** admit secondary entries from the verified story catalogue ([#362](https://github.com/groundsgg/minestom-lobby/issues/362)) ([5bb0b05](https://github.com/groundsgg/minestom-lobby/commit/5bb0b05a724d28b4d1b6d474147347e45e3ee3ce))
+* **lobby:** keep queue checks in the selected card ([#351](https://github.com/groundsgg/minestom-lobby/issues/351)) ([e82c625](https://github.com/groundsgg/minestom-lobby/commit/e82c625d8fd69e88e19db7b60ae75d211509dc97))
+* **lobby:** load the scroll-aware compass GUI on Stage ([#348](https://github.com/groundsgg/minestom-lobby/issues/348)) ([0945745](https://github.com/groundsgg/minestom-lobby/commit/09457458849fc7810f356b69e31bb085761e6758))
+* **lobby:** use centered queue controls ([#352](https://github.com/groundsgg/minestom-lobby/issues/352)) ([c2b41ea](https://github.com/groundsgg/minestom-lobby/commit/c2b41eac6f9e7545d4f293919b52834821e52cd8))
+* **lobby:** use the corrected wardrobe fitting and input hints ([#366](https://github.com/groundsgg/minestom-lobby/issues/366)) ([5fd7908](https://github.com/groundsgg/minestom-lobby/commit/5fd7908cab08b7d9ffd840491d38bcb8f31c0bcb))
+* **settings:** update selected options on Stage ([#341](https://github.com/groundsgg/minestom-lobby/issues/341)) ([418ad15](https://github.com/groundsgg/minestom-lobby/commit/418ad159cdbedbd85bc11547957708f3f150b339))
+* **stage:** use the lobby runtime with untinted social artwork ([#343](https://github.com/groundsgg/minestom-lobby/issues/343)) ([1d2cd5d](https://github.com/groundsgg/minestom-lobby/commit/1d2cd5d72611f9eb0d6d9db34c4dd0b40c0314c5))
+* update player settings initial text ([#338](https://github.com/groundsgg/minestom-lobby/issues/338)) ([b51d885](https://github.com/groundsgg/minestom-lobby/commit/b51d8853ef5ffd262067e07fede7d8effa9f2607))
+* use immediate settings dialog opening ([#337](https://github.com/groundsgg/minestom-lobby/issues/337)) ([2cad438](https://github.com/groundsgg/minestom-lobby/commit/2cad4386bae2a9e25b82cc07fcbe676d94212144))
+
+
+### Performance Improvements
+
+* load settings from service snapshots ([#336](https://github.com/groundsgg/minestom-lobby/issues/336)) ([f81c81f](https://github.com/groundsgg/minestom-lobby/commit/f81c81fe4704ed9ebf5adb1b2f2a5c7113c3c891))
+
 ## [2.29.0](https://github.com/groundsgg/minestom-lobby/compare/v2.28.2...v2.29.0) (2026-11-30)
 
 ### Features
