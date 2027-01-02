@@ -34,6 +34,9 @@ private constructor(private val environment: Map<String, String>, npcContentProp
             environment["MAPS_CACHE_DIR"] ?: "/tmp/grounds-maps",
         )
     val cinematicPackPin = environment["GROUNDS_CINEMATIC_PACK_SHA256"]
+    val wardrobePreview =
+        environment["GROUNDS_WARDROBE_STAGE_PREVIEW"] == "true" &&
+            environment["GROUNDS_PERMISSION_ENVIRONMENT"] == "stage"
     val cosmeticsPackPin =
         environment["GROUNDS_COSMETICS_PACK_SHA256"]?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
     val cinematicHotbarFont = environment["GROUNDS_CINEMATIC_HOTBAR_FONT"] == "true"

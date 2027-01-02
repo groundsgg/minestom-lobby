@@ -3,6 +3,7 @@ package gg.grounds.minestom.lobby.bootstrap
 import gg.grounds.GameServerRetirement
 import gg.grounds.minestom.lobby.config.LobbyConfiguration
 import gg.grounds.minestom.lobby.development.LobbyDevelopmentSetup
+import gg.grounds.minestom.lobby.development.StageWardrobe
 import gg.grounds.minestom.lobby.feature.cinematic.CinematicActors
 import gg.grounds.minestom.lobby.feature.cinematic.CinematicRuntime
 import gg.grounds.minestom.lobby.feature.cinematic.LobbyIntro
@@ -25,6 +26,7 @@ import gg.grounds.minestom.lobby.world.LobbyPinWatcher
 import gg.grounds.minestom.lobby.world.LobbyPinWatcherSetup
 import gg.grounds.minestom.lobby.world.LobbyTerrain
 import gg.grounds.minestom.lobby.world.LobbyWorld
+import gg.grounds.minestom.lobby.world.WardrobeZone
 import gg.grounds.modules.get
 import gg.grounds.modules.register
 import gg.grounds.npc.core.model.NpcModel
@@ -81,6 +83,7 @@ internal class LobbyModule(
         world = created
         val (instanceContainer, spawn, loaded) = created
         val admission = LobbyDialogueAdmission(configuration.dialogueDistribution.required)
+        val wardrobe: WardrobeZone?
         var stageDialogue: LobbyDialogues? = null
         var models: Map<AssetKey, NpcModel> = emptyMap()
         val prepared =
@@ -149,6 +152,10 @@ internal class LobbyModule(
                             }
                         }
                         .orEmpty()
+                wardrobe =
+                    configuration.cosmeticsPackPin?.let {
+                        StageWardrobe.prepare(created, configuration.wardrobePreview)
+                    }
                 LobbyTerrain.prepare(created, centres)
                 logger.info(
                     "Prepared lobby visitor terrain in {} ms (chunks={})",
@@ -236,8 +243,7 @@ internal class LobbyModule(
 
         val node = ctx.eventNode("grounds-lobby")
         configuration.cosmeticsPackPin?.let { pin ->
-            gg.grounds.minestom.lobby.world.WardrobeZone.read(loaded.root)
-                ?.register(node, instanceContainer)
+            wardrobe?.register(node, instanceContainer)
             val ready = net.minestom.server.tag.Tag.Boolean("grounds:cosmetics-ready")
             DialoguePackReadiness { player, state ->
                     player.setTag(ready, state.ready && state.pin == pin)
