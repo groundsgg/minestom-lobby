@@ -11,7 +11,12 @@ import net.minestom.server.instance.Instance
 import net.minestom.server.tag.Tag
 
 /** Two inclusive block corners in the versioned map. Only the player's feet count. */
-internal class WardrobeZone(private val a: Point, private val b: Point, val stage: Pos? = null) {
+internal class WardrobeZone(
+    private val a: Point,
+    private val b: Point,
+    val stage: Pos? = null,
+    val camera: Pos? = null,
+) {
     private val x = minOf(a.blockX(), b.blockX())..maxOf(a.blockX(), b.blockX())
     private val y = minOf(a.blockY(), b.blockY())..maxOf(a.blockY(), b.blockY())
     private val z = minOf(a.blockZ(), b.blockZ())..maxOf(a.blockZ(), b.blockZ())
@@ -26,7 +31,9 @@ internal class WardrobeZone(private val a: Point, private val b: Point, val stag
             val here = player.instance === world && player.position in this
             if (here != (player.getTag(inside) == true)) {
                 player.setTag(inside, here)
-                WardrobeStage.set(player, stage.takeIf { here })
+                WardrobeStage.set(player, stage.takeIf { here }) {
+                    camera?.let { FittingCamera.open(player, it) }
+                }
             }
         }
     }
@@ -35,7 +42,12 @@ internal class WardrobeZone(private val a: Point, private val b: Point, val stag
         fun read(root: Path): WardrobeZone? {
             val a = LobbyPoints.read(root, "wardrobe_a") ?: return null
             val b = LobbyPoints.read(root, "wardrobe_b") ?: return null
-            return WardrobeZone(a, b, LobbyPoints.read(root, "wardrobe_stage"))
+            return WardrobeZone(
+                a,
+                b,
+                LobbyPoints.read(root, "wardrobe_stage"),
+                LobbyPoints.read(root, "wardrobe_camera"),
+            )
         }
     }
 }
